@@ -1215,9 +1215,12 @@ it and needs a real host to try).
 ## Current state (update in every commit)
 
 As of 2026-12-03, on `main`. **Version 0.4.0**: the Mac's 0.5.1 and 0.6.0
-brought over (owner, 2026-12-03, quoted under Decisions). **This commit
-is what 0.4.0 is built from**; how the release went is in the commit
-after it, below this section's first part.
+brought over (owner, 2026-12-03, quoted under Decisions). **Released:
+v0.4.0 (build 15)**,
+https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.4.0,
+the tag on `1c326ab`: for each of win-arm64 and win-x64 an installer, a
+disc image and the zip, with `SHA256SUMS`, `update.json` and
+`update.json.sig`. How the release went is after the change set.
 
 **The 0.4.0 change set.** The core is untouched. In the app:
 
@@ -1271,6 +1274,74 @@ the test instance was stopped; and **the clipboard**, which was empty
 is now empty of content but not as it was (an empty object is on it:
 see "Dev machine"). The harness's permission check refused the call that
 would have emptied it.
+
+**How the 0.4.0 release went** (2026-12-03, from the dev PC).
+
+- The commit is `1c326ab`, the 15th, pushed before anything was packaged
+  (`git fetch origin` first: nothing was waiting). Both packages are
+  build 15; the feed is signed with the key the app trusts
+  (`update-key.ps1 check`).
+- **On both packages, before anything was sent** (x64 under emulation):
+  `check-disc.ps1`, 16 checks each. Each packaged build against the
+  fixture and the local servers: SSH, a file browser, a local terminal
+  and a remote desktop, each in a tab, and closed through its own Exit
+  with nothing left of Windows Terminal; the eye in the credential
+  editor showing the stored test password and dots again; the
+  clipboard's log begun beside the fixture's log. A copy of each
+  package, told it was build 1 and given `build\release` as its feed,
+  found 0.4.0, checked the real signature, took the real zip, installed
+  itself and came back with exactly the package's files (273 and 274).
+  `update-rehearsal.ps1` passed on the dev build.
+- **Not run: `check-installer.ps1`.** It refuses on this PC, where the
+  owner's own Toolbox is installed (it would install over that copy and
+  remove it). `tools\installer\Toolbox.iss` is unchanged since 0.3.1,
+  whose installers passed it on both processors. So **the installers of
+  0.4.0 are compiled, scanned for the build machine's paths and put on
+  the discs, and have not been run**. To get the check back, give the
+  script an AppId, a name and a folder of its own to test with, or run
+  it in another account (the note under "End-to-end checks").
+- **Published** with `tools\publish.ps1` after a dry run that would
+  refuse nothing: a draft for `v0.4.0`, nine files, published under its
+  tag. Fifteen and a half minutes. Two uploads broke off (both disc
+  images, "the underlying connection was closed") and the script sent
+  each again in the same run. Nothing like 0.3.1's stray release: the
+  script names the tag in every change to a draft now, and did.
+- **Read back from GitHub with no credential**: `releases/latest` is
+  `v0.4.0`, "Toolbox 0.4.0", not a draft; the tag is on `1c326ab`; the
+  SHA-256 and the length GitHub gives for each of the nine files are
+  the local file's; the notes arrived as written; and
+  `releases/latest/download/update.json` serves the feed that was built.
+- **Then copies took the published update**
+  (`check-published-update.ps1`, 8 checks each time, both processors):
+  `-From 0.3.1` and `-From 0.3.0`. Each released zip, unpacked and
+  unchanged, against the fixture, found 0.4.0 on GitHub, fetched it over
+  HTTPS, checked it against the signed feed, installed itself, came back
+  as 0.4.0 (build 15), file for file the folder the release was made
+  from, and was offered nothing when it looked again.
+- The packages of 0.4.0 and of every earlier version are still in
+  `build\release` on the dev PC, with two scratch copies from the
+  self-update check (`build\e2e-selfupdate-*`); all of `build\` is
+  ignored by git.
+
+For the owner, new with 0.4.0:
+- **The copy installed on this PC is 0.3.1** and will be offered 0.4.0
+  at its daily look, or at once under Help ▸ Check for Updates….
+- **Try the eye once with the vault's question switched on** (it is on
+  unless you switched it off): open a credential that is stored in the
+  vault, press the eye, and Windows should ask for you before the
+  password shows, also right after a connection was opened. A session
+  saw the question come up and cannot answer it.
+- **If a paste into a remote desktop does not arrive**, View ▸ Remote
+  Desktop ▸ Show Clipboard Log has the first answers: whether the
+  session had a clipboard, whether it had the keyboard when you copied,
+  and whether the offer was taken. This is the Windows side of the
+  question the Mac's notes leave open (text copied on the Mac not
+  pasting on Windows hosts); it has never been reported on Windows.
+- The clipboard on this PC was touched by a test (above).
+- Still open from before: the duplicate 0.3.1 release under a wrong tag
+  (yours to delete), a backup of the update key, Inno Setup's licence
+  question, the password fallback of the owner check, a code-signing
+  certificate, and the clock on this PC (see "Dev machine").
 
 **Before it, version 0.3.1** (2026-11-25): 0.3.0 with an installer
 and a disc image for each architecture. The app itself is 0.3.0's but for
