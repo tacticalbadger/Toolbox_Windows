@@ -49,9 +49,10 @@ app/      C# WPF application (.NET 10): workspaces and panes, SSH terminal
           (xterm.js in WebView2), local terminals (a window of Windows
           Terminal in a pane), RDP (Microsoft's mstscax control), file
           browser, sidebar tree, editors, vault key and owner check,
-          updates.
-tools/    build.ps1, publish.ps1, update-key.ps1 and the end-to-end
-          harness (tools\e2e).
+          updates. app\Toolbox\Icon holds the icon: the Mac app's picture
+          and the .ico made from it.
+tools/    build.ps1, publish.ps1, update-key.ps1, make-icon.ps1 and the
+          end-to-end harness (tools\e2e).
 docs/     Security review, release notes and Royal TS reference material.
 ```
 
@@ -165,6 +166,16 @@ Build the core with `tools\build.ps1 core`, not a bare `cargo build`:
 the script rewrites the source paths compilers leave in the DLL, which
 would otherwise carry your account name to everyone who downloads the
 package. `package` refuses a build that still has them.
+
+**The icon** is the Mac app's. Its picture, as the Mac repository keeps
+it (1024 pixels square), is `app\Toolbox\Icon\AppIcon-1024.png`, and
+`tools\make-icon.ps1` makes `Toolbox.ico` from it: the blue tile alone,
+without the clear margin a Mac icon stands in, at the ten sizes Windows
+asks for (`-Sheet <png>` shows them all). Both files are in the
+repository, so a build does not need the script. The program file, its
+windows, the installer and the uninstaller carry it; `package` refuses a
+`Toolbox.exe` without an icon, which is how every version before 0.4.1
+went out.
 
 Still to do here: a code-signing certificate. Until then every
 recipient sees the SmartScreen warning once, for the installer as for
@@ -307,15 +318,18 @@ connections or credentials.
 Installing replaces the files in the folder Toolbox runs from, so that
 folder has to be one you may write to (not Program Files); otherwise the
 app says so and you replace the folder by hand. Your connections, vault
-and settings are elsewhere and are not touched. A copy you built yourself
+and settings are elsewhere and are not touched. Once the files are in
+place the app tells Windows to draw its icons afresh (the icons on the
+desktop blink once): Windows otherwise goes on showing a shortcut with
+the icon the program had before. A copy you built yourself
 (`tools\build.ps1 app`) does not look for updates.
 
 ## Not there yet
 
 Compared with the Mac app: **VNC** (a VNC connection says so instead of
-opening), code signing (the installer and the app are unsigned), the
-app icon, and selecting several sidebar items at once. Local terminals
-are Windows Terminal's windows where the Mac runs a shell in its own
+opening), code signing (the installer and the app are unsigned), and
+selecting several sidebar items at once. Local terminals are Windows
+Terminal's windows where the Mac runs a shell in its own
 terminal: the app's themes, text size and find bar do not reach them, and
 its shortcuts do not work while one has the keyboard. From the Mac's
 0.3.0, one switch is missing: View ▸ Remote Desktop ▸ Retina Resolution,
@@ -331,14 +345,16 @@ the order.
 ## Trying it without real hosts
 
 `tools\e2e` packages a throwaway setup; nothing in it touches your real
-data.
+data. `capture.ps1` and `ui.ps1` only ever see a copy started from this
+repository's `build` folder: a Toolbox you are running for real beside it
+is not photographed, read or typed into.
 
 ```powershell
 tools\e2e\make-fixture.ps1                           # keys, known_hosts, fake op with a few dozen logins, store -> build\e2e
 tools\e2e\make-rdp-server.ps1                        # once: builds the RDP test server (fetched from the Mac repository, a few minutes)
 tools\e2e\servers.ps1 start                          # SSH+SFTP :2222, FTP :2121, FTPS :2122, RDP :3390 and :3391 (demo / secret)
 tools\e2e\launch.ps1 --connect echo --files ftp-local   # relaunch against the fixture, owner check off
-tools\e2e\capture.ps1                                # screenshot every Toolbox window into build\e2e\shots
+tools\e2e\capture.ps1                                # screenshot every window of the test copy into build\e2e\shots
 tools\e2e\ui.ps1 tree                                # drive the app: tree, invoke, click, drag, keys, text, cursor (which pointer Windows shows over something)
 tools\e2e\update-rehearsal.ps1                       # a whole self-update from a test feed, and the tampering it must refuse
 tools\e2e\servers.ps1 stop
@@ -396,8 +412,9 @@ against a store named in the environment. Environment overrides:
 ## Security
 
 `docs/SECURITY-REVIEW.md` records the review findings and residual risks,
-with an addendum per security-relevant change (most recently the review
-for 0.4.0: stored passwords that can be shown, and the clipboard's log).
+with an addendum per security-relevant change (most recently for 0.4.0,
+stored passwords that can be shown and the clipboard's log, and for
+0.4.1, what the test tools may touch when a copy is in real use).
 
 ## License
 

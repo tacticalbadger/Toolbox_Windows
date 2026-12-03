@@ -3,6 +3,9 @@
     Lists Toolbox's windows and saves a screenshot of each visible one.
 
 .DESCRIPTION
+    Only a test copy's: one started from this repository's build folder. A
+    copy running from anywhere else is somebody's real one and is left alone.
+
         tools\e2e\capture.ps1 [-Out <folder>] [-Prefix <name>] [-Screen]
 
     Windows are rendered with PrintWindow, so they need not be in front.
@@ -44,8 +47,15 @@ public delegate bool EnumProc(IntPtr hwnd, IntPtr lParam);
 # Real pixels, whatever the display scaling.
 [ToolboxE2E.Win]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
 
-$app = @(Get-Process -Name 'Toolbox' -ErrorAction SilentlyContinue)
-if ($app.Count -eq 0) { Write-Host 'Toolbox is not running'; exit 1 }
+# Only copies started from this repository's build folder: test copies. The
+# owner's own copy has the same process name, and a picture of its window
+# shows their real connections. (Until 2026-12-03 this took every process
+# called Toolbox, and on that day it photographed the real one.)
+$TestRoot = (Join-Path $Root 'build') + '\'
+$app = @(Get-Process -Name 'Toolbox' -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($TestRoot, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+if ($app.Count -eq 0) { Write-Host "no test copy of Toolbox is running (one started from $TestRoot)"; exit 1 }
 $appIds = $app | ForEach-Object { [uint32]$_.Id }
 $dialogHosts = @(Get-Process -Name 'CredentialUIBroker' -ErrorAction SilentlyContinue | ForEach-Object { [uint32]$_.Id })
 

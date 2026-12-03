@@ -193,6 +193,8 @@ internal static class UpdateInstaller
             Log.Info($"updates: installing {AppInfo.Display} into {installed}");
             Replace(installed, fresh, aside);
             Log.Info($"updates: installed {AppInfo.Display}");
+            // Shortcuts to the program go on showing its old icon otherwise.
+            ShellIcons.ProgramReplaced();
         }
         catch (Exception e)
         {

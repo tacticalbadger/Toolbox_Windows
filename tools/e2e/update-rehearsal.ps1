@@ -153,6 +153,8 @@ try {
     Check 'the package was downloaded and matched the feed' (Select-String -Path $Log -Pattern 'is verified and will be installed now' -Quiet)
     Check 'the new copy installed itself' $applied
     Start-Sleep -Seconds 3
+    # Shortcuts to the program go on showing its old icon otherwise.
+    Check 'Windows was told the program file is a new one' (Select-String -Path $Log -Pattern 'updates: told Windows ' -Quiet)
     Check 'the new version''s file is in the installed folder' (Test-Path (Join-Path $installed 'new-only.txt'))
     Check 'a file only the old version listed is gone' (-not (Test-Path (Join-Path $installed 'old-only.txt')))
     Check 'a file no version knows is still there' (Test-Path (Join-Path $installed 'users-own.txt'))

@@ -159,6 +159,17 @@ function Get-PeArchitecture([string]$path) {
     return ('0x{0:X4}' -f $machine)
 }
 
+# How many icons a program file carries. None is what a program built
+# without its icon looks like: Windows then shows a blank one for it on the
+# taskbar, in the Start menu and under "Installed apps", which is how every
+# release up to 0.4.0 went out.
+function Get-IconCount([string]$path) {
+    if (-not ('ToolboxBuild.Shell' -as [type])) {
+        Add-Type -Namespace ToolboxBuild -Name Shell -MemberDefinition '[DllImport("shell32.dll", CharSet = CharSet.Unicode)] public static extern uint ExtractIconEx(string file, int index, IntPtr large, IntPtr small, uint count);'
+    }
+    return [int][ToolboxBuild.Shell]::ExtractIconEx($path, -1, [IntPtr]::Zero, [IntPtr]::Zero, 0)
+}
+
 # The files among these that still name this machine's profile folder, in
 # either spelling, as text or as UTF-16.
 function Find-PrivatePaths([string[]]$files) {
@@ -472,6 +483,9 @@ function New-Package {
     foreach ($needed in 'Toolbox.exe', 'toolbox_core.dll', 'WebView2Loader.dll', 'Assets\Terminal\terminal.html', 'Assets\Terminal\xterm\xterm.js', 'Assets\Terminal\xterm\addon-search.js') {
         if (-not (Test-Path (Join-Path $stage $needed))) { throw "the package is missing $needed" }
     }
+    if ((Get-IconCount (Join-Path $stage 'Toolbox.exe')) -lt 1) {
+        throw 'the packaged Toolbox.exe carries no icon. It comes from app\Toolbox\Icon\Toolbox.ico (ApplicationIcon in Toolbox.csproj; tools\make-icon.ps1 makes the file).'
+    }
     # What is built here must not tell the recipient where it was built.
     $telling = @(Find-PrivatePaths @('Toolbox.exe', 'Toolbox.dll', 'toolbox_core.dll' | ForEach-Object { Join-Path $stage $_ }))
     if ($telling.Count -gt 0) {
@@ -490,9 +504,10 @@ function New-Package {
     # Start menu entry and an uninstaller (tools\installer\Toolbox.iss).
     Step "package: $name-setup.exe"
     $script = Join-Path $PSScriptRoot 'installer\Toolbox.iss'
+    $icon = Join-Path $App 'Toolbox\Icon\Toolbox.ico'
     Invoke-Native 'ISCC' {
-        & $iscc --quiet "--define=Version=$Version" "--define=Build=$number" "--define=Arch=$Arch" `
-            "--define=Stage=$stage" "--define=OutputDir=$release" "--define=OutputName=$name-setup" $script
+        & $iscc --quiet "--define=Version=$Version" "--define=Build=$number" "--define=Arch=$Arch" "--define=Stage=$stage" `
+            "--define=Icon=$icon" "--define=OutputDir=$release" "--define=OutputName=$name-setup" $script
     }
     if (-not (Test-Path $setup)) { throw "ISCC made no $name-setup.exe" }
     $made = [System.Diagnostics.FileVersionInfo]::GetVersionInfo($setup)

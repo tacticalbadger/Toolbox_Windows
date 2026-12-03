@@ -14,7 +14,13 @@
     <AssemblyName>Toolbox</AssemblyName>
     <RootNamespace>Toolbox</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon Condition="Exists('Assets\Toolbox.ico')">Assets\Toolbox.ico</ApplicationIcon>
+    <!-- The icon of the program file, and so of its windows, the taskbar and
+         the Start menu. The Mac app's, made for Windows by tools\make-icon.ps1
+         from Icon\AppIcon-1024.png. Named without a condition on purpose:
+         until 0.4.1 this line stood behind "if the file exists", the file
+         had never been made, and every build went out without an icon and
+         without a word. A missing icon now stops the build. -->
+    <ApplicationIcon>Icon\Toolbox.ico</ApplicationIcon>
     <!-- The UniFFI bindings marshal buffers with pointers. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- WPF0001: the Fluent theme (ThemeMode) is still flagged as evaluation API.
@@ -42,7 +48,6 @@
   <ItemGroup>
     <!-- The terminal page; Assets\Terminal\xterm comes from "tools\build.ps1 assets". -->
     <Content Include="Assets\Terminal\**\*" CopyToOutputDirectory="PreserveNewest" />
-    <Resource Include="Assets\Toolbox.ico" Condition="Exists('Assets\Toolbox.ico')" />
   </ItemGroup>
 
   <ItemGroup>

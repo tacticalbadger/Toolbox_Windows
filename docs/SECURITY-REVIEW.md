@@ -943,3 +943,61 @@ presses nothing.
 Not verified: any of this against a real Windows host; the owner check
 answered before a password is shown (seen asked, not seen answered);
 Windows Hello in place of the password dialog (not set up on the dev PC).
+
+## Addendum — 2026-12-03, later: Toolbox 0.4.1 (the icon; the test tools and a copy in real use)
+
+### The icon
+
+The app has an icon now: the Mac app's picture, kept in the repository
+(`app\Toolbox\Icon\AppIcon-1024.png`) with the `.ico` that
+`tools\make-icon.ps1` makes from it. The script reads that one file and
+writes that one file; it fetches nothing. The icon is a resource of
+`Toolbox.exe` and of the installer, put there by the compiler and by Inno
+Setup. Neither stores where the file came from: `package` still looks
+through the program and the installer for the build machine's paths, and
+found none.
+
+An update now ends with one call to Windows, `SHChangeNotify` with
+`SHCNE_ASSOCCHANGED` and nothing else in it, made by the copy that has
+just put the new files in place. It names no file and carries no data;
+it makes Windows draw icons afresh, as an installer's does. Without it a
+shortcut to the program goes on showing the icon the program had before
+(measured: see `Support\ShellIcons.cs`). It runs after the swap has
+succeeded, cannot fail the update, and is not sent when nothing was
+installed. Nothing about what an update is or which one is accepted has
+changed (the 0.3.0 addendum).
+
+### The test tools and a copy in real use
+
+`tools\e2e\capture.ps1` and `tools\e2e\ui.ps1` took every process named
+`Toolbox` for the copy under test. That was never true by design, only by
+habit: nobody ran their own Toolbox while a check ran. On 2026-12-03
+somebody did, and `capture.ps1` saved pictures of that copy's windows,
+one of them its main window with its real sidebar, into `build\e2e\shots`
+beside the fixture's. The folder is ignored by git and never left the PC.
+One picture was looked at before the second process was noticed, a
+message box saying the copy was up to date; the picture of the main
+window was not, and all were deleted then. Nothing was pressed or typed:
+`ui.ps1` had not been run yet. Had
+it been, `invoke` and `setvalue` would have searched that copy's windows
+too, and real keys would have gone to whichever Toolbox was in front.
+
+Both scripts now take only copies started from the repository's `build`
+folder, which is where every test copy lives (the dev build, the staged
+packages, the scratch copies of the update checks), and say so when
+there is none. `ui.ps1`'s test for "the app has the keyboard" counted
+every WebView2 process on the PC and the Windows Security dialog as the
+app's; it now counts WebView2 processes started by a test copy and no
+system dialog (nothing typed into that dialog arrives anyway, and it
+cannot be told whose it is). The scripts that stop copies already went by
+path.
+
+Residual: a copy somebody runs for real out of `build\` (the dev build
+started with `tools\build.ps1 run`, which uses the real store) is a test
+copy to these tools. `launch.ps1` stops a running copy of the build it
+starts, as before.
+
+Not verified: the icon on the Start menu entry and on a pinned taskbar
+button of an installed copy after it has updated itself (the shortcut in
+an open File Explorer window was; the installed copy on the dev PC is its
+user's and was not touched).

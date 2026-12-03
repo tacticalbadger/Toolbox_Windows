@@ -121,6 +121,30 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
     words that week.
   - **0.4.0 and not 0.3.2**: there are new things to see (the eye, a menu
     item), which is the Mac's reason for its 0.6.0.
+- **The icon is the Mac app's, from its file** (owner, 2026-12-03, later:
+  "the icon is still broken for this app. I'd like to use the one for the
+  macOS version if possible. look for the file in that repo and use it.
+  then create a new bug fix release for myself and the few users I have
+  testing. maybe 0.4.1 would be fine"). "Broken" was: no icon at all,
+  since 0.1.0 (see the invariants for why nobody had noticed). What
+  Claude chose within that, open to change:
+  - **The Mac's picture, not a new drawing.** The Mac repository has the
+    icon as pictures (`AppIcon.appiconset`, drawn by
+    `bridge/make-icon.swift`); the largest is kept here unchanged and the
+    `.ico` is made from it. An earlier note planned to draw it again from
+    the Swift program; the owner asked for the file.
+  - **The plate alone, to the edges.** A Mac icon stands in a clear
+    margin with a shadow below it; left in, the icon would be a fifth
+    smaller than its neighbours on the taskbar. Heracles-Windows does the
+    same with its own.
+  - **Nothing is redrawn for the small sizes.** At 16 pixels the prompt
+    is a green mark and the lines of text a grey patch, as on the Mac at
+    that size. Heracles draws its page larger below 40 pixels; that takes
+    the drawing as layers, which this icon is not.
+  - **An update tells Windows to draw icons afresh** (`ShellIcons`), which
+    nobody asked for: without it the copies this release is for would
+    have gone on showing the blank icon on their shortcuts.
+  - **"Create a release" was taken to mean published**, as before.
 - **Updates over the air: a feed signed with the app's own key** (owner,
   2026-11-25, offered next to Velopack and "not now"). The mechanism is
   Claude's: `update.json` on every GitHub Release, ECDSA P-256 signature,
@@ -219,8 +243,10 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   `Support/` (`AppPaths`, `AppSettings`, `Log`, `Prompts`, `Icons`,
   `InstalledCopy` (the version under "Installed apps"), and
   the updater: `Updates`, `UpdateFeed`, `UpdateInstaller`,
-  `UpdateWindow`), `Assets/Terminal/` (the terminal page with its find
-  bar; `xterm/` is fetched).
+  `UpdateWindow`, `ShellIcons` (what an update tells Windows at its
+  end)), `Assets/Terminal/` (the terminal page with its find
+  bar; `xterm/` is fetched), `Icon/` (`AppIcon-1024.png`, the Mac's
+  picture, and `Toolbox.ico`, made from it and named by `ApplicationIcon`).
   `app/Generated/` and `app/runtimes/` come from the core build;
   `app/nuget.config` pins nuget.org.
 - `app/Toolbox.Tests/` — xunit tests for the app's own logic (how a
@@ -228,7 +254,8 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   come from a server, tab titles, folder moves, Terminal profiles, the
   update feed and the file swap, the installed copy's registry entry,
   the password field with the eye, when the clipboard is offered and
-  what its log says).
+  what its log says, the icon: its sizes, that it fills its square, that
+  the built program and the installer carry it).
   `tools\build.ps1 test` runs them after
   the Rust tests. Not covered yet: `PaneTree`, `PaneLayout`, most of the
   drafts.
@@ -241,7 +268,9 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   `tools/publish.ps1` — GitHub Release from the installers, images, zips
   and the feed (the counterpart of the Mac's `make
   publish`). `tools/update-key.ps1` — the update key: create, check,
-  sign, verify, export, import. `tools/e2e/` — `make-fixture.ps1`,
+  sign, verify, export, import. `tools/make-icon.ps1` — `Toolbox.ico`
+  from the Mac's picture (`-Sheet <png>` to look at every size); not
+  part of a build. `tools/e2e/` — `make-fixture.ps1`,
   `make-rdp-server.ps1`, `servers.ps1`, `launch.ps1`, `capture.ps1`,
   `ui.ps1` (UI Automation and synthetic input; `cursor` says which
   pointer Windows shows over an element), `update-rehearsal.ps1`,
@@ -304,11 +333,21 @@ Things that bite on this machine:
   (switching it on asks nothing), then do what should ask.
   `capture.ps1` lists the dialog (`system dialog: "Windows Security"`)
   but its picture is blank, by Windows' design.
-- **Toolbox is installed on this PC for the account** (the owner's own
-  copy, 0.3.1 in `%LOCALAPPDATA%\Programs\Toolbox`, seen 2026-12-02).
+- **Toolbox is installed on this PC for the account, and the owner uses
+  it while a session works** (their own copy in
+  `%LOCALAPPDATA%\Programs\Toolbox`: 0.3.1 on 2026-12-02, 0.4.0 and
+  running, with a message box open, on 2026-12-03).
   `check-installer.ps1` therefore refuses here, as it is meant to (see
   "End-to-end checks"). A test instance is one started from `build\`;
-  the installed one is never touched.
+  the installed one is never touched. **`capture.ps1` and `ui.ps1` hold
+  to that by themselves since 0.4.1**: they take only processes whose
+  program is under this repository's `build\` folder. Before, they took
+  every process named `Toolbox`, and on 2026-12-03 `capture.ps1`
+  photographed the owner's own windows (pictures deleted; the security
+  review has the account). Anything new that looks for the app by its
+  process name must filter by path the same way, and a check that starts
+  the app from somewhere else (`check-disc.ps1`, from the disc) cannot
+  use those two scripts as they are.
 - The harness runs Windows PowerShell 5.1 (`&&` is a parse error) and Git
   Bash. Keep scripts ASCII: 5.1 reads BOM-less files as ANSI. `2>&1` on a
   native command turns stderr lines into error records.
@@ -452,7 +491,7 @@ tools\e2e\make-fixture.ps1            # keys, known_hosts, fake op.cmd (62 login
 tools\e2e\make-rdp-server.ps1         # once: RDP test server -> build\e2e-rdp (about three minutes)
 tools\e2e\servers.ps1 start           # SSH+SFTP :2222, FTP :2121, FTPS :2122, RDP :3390 and :3391 (-ExitAfter 6 for auto-close)
 tools\e2e\launch.ps1 --connect echo --connect echo-1p     # relaunch against the fixture
-tools\e2e\capture.ps1                 # PNG of every Toolbox window (and Windows Security dialogs) -> build\e2e\shots
+tools\e2e\capture.ps1                 # PNG of every window of the test copy (and Windows Security dialogs) -> build\e2e\shots
 tools\e2e\ui.ps1 tree                 # also: find, invoke, expand, select, setvalue, value, focus, press, click, clickat, drag, keys, text
 tools\e2e\update-rehearsal.ps1        # a whole self-update from a test feed with a test key, and what must be refused
 tools\e2e\check-disc.ps1              # a packaged disc image mounted as a drive, and the app started from it (-Arch x64 for the other)
@@ -594,6 +633,23 @@ it. The certificate warning of the RDP test servers is answered with
 what it does not is in its header; in short, everything but the download
 over HTTPS, which `--updater-feed github` covers (done once against
 v0.3.0, see Current state).
+
+**The icon** has no check script; it is looked at. `tools\make-icon.ps1
+-Sheet <png>` draws every size on white and on black. For a program
+file, read its icon group (the test `TheProgramCarriesTheIcon` shows
+how) or ask Windows for its picture (`SHDefExtractIcon`); for a running
+copy, `WM_GETICON` (0x7F) with 1 gives what the taskbar gets and with 0
+the title bar's. Whether Windows has noticed a new icon can only be seen
+where Windows draws it: a shortcut in a File Explorer window
+(`Shell.Application` opens the folder and gives its window's handle and
+view, `PrintWindow` with flag 2 photographs it without it being in
+front). That is how the update's refresh was measured and then seen
+end to end: the earlier release's zip unpacked under `build\`, a
+shortcut to its `Toolbox.exe` in another folder on show, the copy
+started with `launch.ps1 -Exe <copy>\Toolbox.exe -Wait 0 --updater-feed
+<build\release> --demo-update --demo-update-install`, a picture before
+and one five seconds after the log's `updates: told Windows` line. The
+Start menu cannot be looked at this way.
 
 **The RDP test server** is the Mac repo's IronRDP one. It is not in this
 repo: `make-rdp-server.ps1` fetches its source files from the
@@ -1002,6 +1058,53 @@ Found on Windows:
     old files to remove; files neither version lists are left alone.
   - Downloads go to `%LOCALAPPDATA%\Toolbox\updates` (a fixture run:
     `TOOLBOX_UPDATES_DIR`), removed 20 s into the next start.
+  - **An update ends by telling Windows to draw icons afresh**
+    (`ShellIcons.ProgramReplaced`: `SHChangeNotify`,
+    `SHCNE_ASSOCCHANGED`, sent on at once because the copy that sends it
+    is gone a moment later). Windows keeps the icon it first drew for a
+    shortcut and does not look again when the program file is replaced
+    where it stands. Measured 2026-12-03 with a shortcut in an open File
+    Explorer window, its program in a folder Explorer was not showing:
+    swapped as `Replace` swaps it, the shortcut kept the old icon; told
+    that the program file had changed (`SHCNE_UPDATEITEM` on the .exe),
+    it still kept it; told that the shortcut had changed, or the one
+    thing sent now, it showed the new one. The app cannot know every
+    shortcut to it, hence the one that covers all of them. The desktop's
+    icons blink once. The rehearsal and the tests' log line:
+    `updates: told Windows to draw the program's icon afresh`.
+- **The icon** (`app\Toolbox\Icon`, `tools\make-icon.ps1`, 0.4.1).
+  - **`ApplicationIcon` stands without a condition.** From 0.1.0 it read
+    "if `Assets\Toolbox.ico` exists", the file was never made, and six
+    releases went out with no icon and no warning: Windows shows a blank
+    one for such a program, on the taskbar, in the Start menu, in the
+    title bar and under Installed apps. A missing icon now stops the
+    build, `package` refuses a `Toolbox.exe` that carries none
+    (`Get-IconCount`), and a test reads the sizes out of the built
+    `Toolbox.dll`. Do not put a condition back.
+  - WPF gives every window the program file's icon when a window names
+    none, so no window sets `Icon` and the `.ico` is not a WPF resource.
+    The compiler puts the icon into `Toolbox.dll`; the build copies it
+    into `Toolbox.exe`.
+  - The `.ico` is the Mac's picture cut to its plate: the plate is 824
+    of the 1024 pixels with corners of radius 186 (the numbers in the
+    Mac's `bridge/make-icon.swift`), two pixels are trimmed where its
+    edge mixes with the shadow, and what is left is cut along the round
+    corners. Ten sizes; the largest a PNG, the rest plain bitmaps.
+  - **WPF's own scaling is not good enough** for a picture made twenty or
+    fifty times smaller, even asked for its best (`HighQuality`): the
+    title bar's three dots came out as a bar, a blob and a corner. The
+    script averages for itself, in light and not in the numbers a file
+    holds (a thin bright line on dark comes out too dim otherwise). Look
+    at `-Sheet` after any change.
+  - The installer takes the icon through `--define=Icon=` and
+    `SetupIconFile`, as Heracles-Windows' does; its shortcuts and the
+    entry under Installed apps take theirs from `Toolbox.exe`. Inno Setup
+    does not store where the file came from (`package` looks).
+  - To take a newer drawing from the Mac: copy its
+    `App/Resources/Assets.xcassets/AppIcon.appiconset/icon_512x512@2x.png`
+    over `AppIcon-1024.png` (it was taken at the Mac's `916ef31`; the
+    picture has not changed since the Mac first had one) and run the
+    script.
 - **The installer and the updater share one folder, and `files.txt` is
   what keeps them apart** (`tools\installer\Toolbox.iss`,
   `Support/InstalledCopy.cs`).
@@ -1073,6 +1176,21 @@ menu item under a hand (they were pressed through automation). A
 refusal by the control (never seen; the tests play it). The clipboard's
 log past half a megabyte in the app. **The installers of 0.4.0 run**:
 `check-installer.ps1` refuses on this PC now, where Toolbox is installed.
+
+New in 0.4.1 and not verified: **the icon where an installed copy
+shows it**, that is the Start menu entry, a pinned taskbar button and
+the entry under Installed apps, before and after that copy updates
+itself. What was seen is the title bar and the icons the window hands
+the taskbar (in a test copy), the pictures Windows gives for the
+program file and the installer file, and a shortcut in an open File
+Explorer window changing when the released 0.4.0 took the update. The
+Start menu keeps its pictures somewhere of its own and could not be
+looked at without opening it on the owner's screen; the owner's
+installed copy is the first that can show it. Also not seen: the icon
+at 16 and 24 pixels on a real screen (the dev PC draws a title bar's at
+32 and the taskbar's at 64), on Windows 10, and **the installers of
+0.4.1 run** (the same refusal; the installer's script gained one line,
+`SetupIconFile`, and the installer's icon was looked at as a file).
 
 New in 0.3.1 and not verified: the installer under a hand (its pages
 were never looked at: every run was silent), on a PC other than the one
@@ -1170,6 +1288,10 @@ From the Mac's 0.5.1 and 0.6.0, in Windows 0.4.0:
   nor `--demo-pointer` and `--demo-rdp-keys` (`ui.ps1 cursor` and real
   keys do those).
 
+The icon, in Windows 0.4.1: the Mac has had it since its first versions
+(a blue plate with a terminal window split in two). It is the Mac's
+picture here, cut to the plate (see Decisions and the invariants).
+
 Missing, in suggested order:
 1. **VNC** (`vnc.rs` in the core + a test server + `VncPane`).
 2. Code signing. An installer, a disc image, zips, `publish.ps1` and
@@ -1184,21 +1306,19 @@ Missing, in suggested order:
    (see the gotchas). The way that might work: host the control in a
    DPI-unaware child window (`SetThreadDpiHostingBehavior` mixed mode) so
    Windows scales it; not tried.
-4. App icon (`.ico` from the Mac drawing in `bridge/make-icon.swift` at
-   `3462de1`).
-5. Sidebar multi-selection (the Mac deletes and drags several at once).
-6. More of `Toolbox.Tests`: `PaneTree`, `PaneLayout`, the drafts.
-7. Smaller: File menu wording says "Browse Files" (Mac: "Browse Files
+4. Sidebar multi-selection (the Mac deletes and drags several at once).
+5. More of `Toolbox.Tests`: `PaneTree`, `PaneLayout`, the drafts.
+6. Smaller: File menu wording says "Browse Files" (Mac: "Browse Files
    (SFTP)"); file rename/delete from the browser were not driven by a
    test; sidebar rows do not ellipsize long detail text; terminal output
    has no back-pressure for very fast producers; OSC 52 clipboard writes
    are not supported (the Mac allows them); a pane's own close button
    closes a live session without asking (the toolbar's and the menu's
    ask).
-8. Third-party notices in the package (only xterm.js's license travels
+7. Third-party notices in the package (only xterm.js's license travels
    today; the crates, WebView2's loader and the .NET runtime ask for
    theirs too). The Mac has the same gap.
-9. For local terminals, if the owner wants them: app shortcuts while a
+8. For local terminals, if the owner wants them: app shortcuts while a
    terminal has the keyboard (needs a keyboard hook, which the security
    review would have to look at first), and a way to tell a busy
    terminal by more than the shell's children.
@@ -1214,8 +1334,77 @@ it and needs a real host to try).
 
 ## Current state (update in every commit)
 
-As of 2026-12-03, on `main`. **Version 0.4.0**: the Mac's 0.5.1 and 0.6.0
-brought over (owner, 2026-12-03, quoted under Decisions). **Released:
+As of 2026-12-03, on `main`. **Version 0.4.1**: 0.4.0 with an icon, a
+bug-fix release the owner asked for the same day (quoted under
+Decisions). **Not released yet as this is written**: this commit is the
+change set, and the release is made from it (the record follows in the
+next commit).
+
+**The 0.4.1 change set.** The core is untouched.
+
+- **The icon**: `app\Toolbox\Icon\AppIcon-1024.png` (the Mac's picture,
+  from its repository at `916ef31`) and `Toolbox.ico` made from it by
+  `tools\make-icon.ps1` (new). `Toolbox.csproj` names it without a
+  condition and no longer lists it as a WPF resource; the installer
+  takes it (`SetupIconFile`, `--define=Icon=`); `package` refuses a
+  program file without one. `.gitattributes` knows `.ico` as binary.
+- **An update tells Windows to draw icons afresh**:
+  `Support\ShellIcons.cs`, called at the end of `UpdateInstaller.Apply`.
+- **The test tools leave a copy in real use alone**: `capture.ps1` and
+  `ui.ps1` take only copies started from `build\`. Found because the
+  owner's own Toolbox was running, with a message box open, while this
+  was being tested.
+- Tests: `AppIconTests` (4). `update-rehearsal.ps1` checks that Windows
+  was told (17 checks now).
+- The README, the security review (an addendum), release notes for
+  0.4.1, and these notes.
+
+**Why there was no icon** (the cause, so that it is not looked for
+again): `Toolbox.csproj` has named `Assets\Toolbox.ico` since the first
+Windows commit, behind "if the file exists", and the file was a thing
+to do later that nobody did (item 4 of the parity list, until now). The
+released `Toolbox.exe` of 0.4.0 holds no icon at all (`0 icon group(s)`
+when its resources are read), and its installer wore Inno Setup's own.
+
+Verified before the commit, on the ARM64 dev PC:
+
+- 43 Rust tests, 150 app tests (4 new). The new ones were run before
+  the fix as well: the two about the built program and the installer
+  failed, as they should.
+- **The icon itself**, looked at: every size on white and on black
+  (`make-icon.ps1 -Sheet`), and the small ones magnified. The prompt is
+  a prompt down to 20 pixels and a green mark at 16.
+- **In the dev build on the fixture**: the title bar shows it; the
+  window hands the taskbar a 64-pixel icon and the title bar a 32-pixel
+  one, and both are the picture.
+- **In trial packages of both processors** (build 16, from the working
+  tree): `Toolbox.exe` holds one icon group with the ten sizes; the
+  picture Windows gives for the installer file is the icon (0.4.0's was
+  Inno Setup's box with an arrow); `package` found none of the build
+  machine's paths in the program or the installer.
+- **Windows and a program that changes its icon**, measured with
+  shortcuts in an open File Explorer window (see the invariants): told
+  nothing, a shortcut keeps the old icon.
+- **The whole update, as a copy in use will meet it**: the released
+  0.4.0 zip, unpacked and unchanged, with a shortcut to it on show in
+  File Explorer, took the trial 0.4.1 from a feed signed with the real
+  key, installed itself, told Windows, and the shortcut went from the
+  blank icon to the new one with nothing else done. Log: `updates:
+  installed 0.4.1 (build 16)`, `updates: told Windows to draw the
+  program's icon afresh`.
+- `update-rehearsal.ps1`: 17 checks. The new one failed before
+  `ShellIcons` existed.
+
+What that did on the owner's desktop: a test window and, four times, a
+small File Explorer window on a scratch folder came up and went again
+(the keyboard was handed back each time); the desktop's icons blinked a
+few times; and `capture.ps1`, before it was mended, took pictures of
+the owner's own Toolbox windows (deleted; the security review says what
+was and was not looked at). Nothing was typed or clicked, and the
+clipboard was not touched.
+
+**Before it, version 0.4.0** (2026-12-03, earlier): the Mac's 0.5.1 and
+0.6.0 brought over (owner, quoted under Decisions). **Released:
 v0.4.0 (build 15)**,
 https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.4.0,
 the tag on `1c326ab`: for each of win-arm64 and win-x64 an installer, a

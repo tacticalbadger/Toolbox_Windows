@@ -4,7 +4,8 @@
 ; to pack and what to call it.
 ;
 ;   ISCC --define=Version=0.3.1 --define=Build=12 --define=Arch=arm64
-;        --define=Stage=<the packaged folder> --define=OutputDir=<folder>
+;        --define=Stage=<the packaged folder> --define=Icon=<Toolbox.ico>
+;        --define=OutputDir=<folder>
 ;        --define=OutputName=Toolbox-0.3.1-win-arm64-setup Toolbox.iss
 ;
 ; What it makes installs for the current user only, with no administrator:
@@ -25,7 +26,7 @@
 ;    copy that has updated itself holds files this installer never wrote.
 
 #ifndef Version
-  #error Compile this through tools\build.ps1 package: it passes Version, Build, Arch, Stage, OutputDir and OutputName.
+  #error Compile this through tools\build.ps1 package: it passes Version, Build, Arch, Stage, Icon, OutputDir and OutputName.
 #endif
 
 #define AppName "Toolbox"
@@ -55,6 +56,10 @@ VersionInfoProductName={#AppName}
 VersionInfoDescription={#AppName} {#Version} Setup ({#Arch})
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\{#AppExe}
+; The app's icon on this installer and on the uninstaller it leaves behind.
+; The shortcuts and the entry under "Installed apps" take theirs from the
+; program file.
+SetupIconFile={#Icon}
 
 ; For this user, without an administrator, somewhere the app can update itself.
 PrivilegesRequired=lowest

@@ -3,6 +3,9 @@
     Drives the running app through Windows UI Automation and synthetic input.
 
 .DESCRIPTION
+    Only a test copy: one started from this repository's build folder. A
+    copy running from anywhere else is somebody's real one and is left alone.
+
         tools\e2e\ui.ps1 windows                       top-level windows of the app
         tools\e2e\ui.ps1 tree [-Depth 8] [-Within <automationId>]
         tools\e2e\ui.ps1 find    -Id <automationId> | -Name <name>
@@ -90,8 +93,16 @@ if (-not ('ToolboxE2E.Cursor' -as [type])) {
 
 $Auto = [System.Windows.Automation.AutomationElement]
 $TreeScope = [System.Windows.Automation.TreeScope]
-$app = @(Get-Process -Name 'Toolbox' -ErrorAction SilentlyContinue)
-if ($app.Count -eq 0) { Write-Host 'Toolbox is not running'; exit 1 }
+# Only copies started from this repository's build folder: test copies. The
+# owner's own copy has the same process name and may be running beside them
+# (it was, on 2026-12-03, and until then this script took every process
+# called Toolbox): nothing here may look into it, press its buttons or type
+# into it.
+$TestRoot = (Join-Path (Split-Path -Parent (Split-Path -Parent $PSScriptRoot)) 'build') + '\'
+$app = @(Get-Process -Name 'Toolbox' -ErrorAction SilentlyContinue | Where-Object {
+        try { $_.Path -and $_.Path.StartsWith($TestRoot, [System.StringComparison]::OrdinalIgnoreCase) } catch { $false }
+    })
+if ($app.Count -eq 0) { Write-Host "no test copy of Toolbox is running (one started from $TestRoot)"; exit 1 }
 $processIds = @($app | ForEach-Object { $_.Id })
 
 function Get-AppWindows {
@@ -175,7 +186,12 @@ function Test-Foreground {
     $front = [ToolboxE2E.Input]::GetForegroundWindow()
     $frontProcess = 0
     [ToolboxE2E.Input]::GetWindowThreadProcessId($front, [ref]$frontProcess) | Out-Null
-    $hosts = @(Get-Process -Name 'msedgewebview2', 'CredentialUIBroker' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    # A terminal page's own windows belong to WebView2, a child process of
+    # the app's: those of the test copies count, nobody else's. The Windows
+    # Security dialog counted here once. It no longer does: it cannot be told
+    # whose it is, and nothing typed into it arrives anyway.
+    $hosts = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $processIds -contains [int]$_.ParentProcessId } | ForEach-Object { [int]$_.ProcessId })
     return ($processIds -contains $frontProcess) -or ($hosts -contains $frontProcess)
 }
 
