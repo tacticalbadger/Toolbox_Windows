@@ -997,6 +997,25 @@ started with `tools\build.ps1 run`, which uses the real store) is a test
 copy to these tools. `launch.ps1` stops a running copy of the build it
 starts, as before.
 
+### The installer check beside an installed copy
+
+`tools\e2e\check-installer.ps1` installs and removes a copy, and so
+refuses on a PC where Toolbox is installed: the installer that ships
+would write over that copy's entry, and its uninstaller clears that
+copy's downloaded updates. With `-Twin` (added after the 0.4.1 tag) it
+runs there all the same, on an installer compiled from the same script
+and files under another name and another AppId, made for the run. What
+keeps the real copy out of it: the twin's entry under Installed apps,
+its Start menu shortcut and the downloads folder its uninstaller clears
+all follow from that name and AppId, the script refuses to go on if the
+copy of `Toolbox.iss` it compiles still holds the real AppId, it
+installs only into `build\e2e-install`, and it reads the real copy's
+entry and shortcut before, in the middle and at the end and fails if
+either moved. The twin is never handed out and is removed again by its
+own uninstaller within the minute; a run that is stopped halfway leaves
+"Toolbox Installer Test" under Installed apps, to be removed there. A
+twin is not the file that ships: nothing runs that file on such a PC.
+
 Not verified: the icon on the Start menu entry and on a pinned taskbar
 button of an installed copy after it has updated itself (the shortcut in
 an open File Explorer window was; the installed copy on the dev PC is its

@@ -337,8 +337,9 @@ Things that bite on this machine:
   it while a session works** (their own copy in
   `%LOCALAPPDATA%\Programs\Toolbox`: 0.3.1 on 2026-12-02, 0.4.0 and
   running, with a message box open, on 2026-12-03).
-  `check-installer.ps1` therefore refuses here, as it is meant to (see
-  "End-to-end checks"). A test instance is one started from `build\`;
+  `check-installer.ps1` therefore refuses here, as it is meant to, and
+  runs with `-Twin` (see "End-to-end checks"). A test instance is one
+  started from `build\`;
   the installed one is never touched. **`capture.ps1` and `ui.ps1` hold
   to that by themselves since 0.4.1**: they take only processes whose
   program is under this repository's `build\` folder. Before, they took
@@ -435,7 +436,7 @@ tools\build.ps1 core package -Arch x64         # win-x64 the same (cross-compile
 tools\build.ps1 feed                           # update.json + update.json.sig for both (needs the update key)
 tools\e2e\make-fixture.ps1                     # the checks below run the packages against it
 tools\e2e\check-disc.ps1                       # and -Arch x64: the image as a drive, the app started from it (16 checks)
-tools\e2e\check-installer.ps1                  # and -Arch x64: install, self-update, uninstall (29 checks; see below)
+tools\e2e\check-installer.ps1 -Twin            # and -Arch x64: install, self-update, uninstall (29 checks; without -Twin on a PC that has no Toolbox installed, see below)
 tools\e2e\launch.ps1 -Exe build\release\Toolbox-<version>-win-x64\Toolbox.exe --connect echo   # test what ships
 tools\publish.ps1 -DryRun                      # then without -DryRun
 ```
@@ -495,7 +496,7 @@ tools\e2e\capture.ps1                 # PNG of every window of the test copy (an
 tools\e2e\ui.ps1 tree                 # also: find, invoke, expand, select, setvalue, value, focus, press, click, clickat, drag, keys, text
 tools\e2e\update-rehearsal.ps1        # a whole self-update from a test feed with a test key, and what must be refused
 tools\e2e\check-disc.ps1              # a packaged disc image mounted as a drive, and the app started from it (-Arch x64 for the other)
-tools\e2e\check-installer.ps1         # a packaged installer run for real: install, self-update, uninstall (-Arch x64; -Keep keeps its logs)
+tools\e2e\check-installer.ps1         # a packaged installer run for real: install, self-update, uninstall (-Arch x64; -Twin on this PC; -Keep keeps its logs)
 tools\e2e\check-published-update.ps1 -From 0.3.0   # AFTER a release: that earlier release takes the published update from GitHub (-Arch x64)
 tools\e2e\servers.ps1 stop
 ```
@@ -508,9 +509,30 @@ install over the real copy and then remove it), or when a real copy has
 a download waiting in `%LOCALAPPDATA%\Toolbox\updates`. It needs the
 package, the feed (`build.ps1 feed`: the installed copy updates itself
 from `build\release`, read as a folder, with the real key) and the
-fixture. Once the owner installs Toolbox on the dev PC with the
-installer, this check can no longer run there as it is; give the script
-an AppId of its own to test with then, or run it in another account.
+fixture.
+
+**On the dev PC, where Toolbox is installed, it runs with `-Twin`**
+(since 0.4.1). That compiles the installer again from the same script,
+the same packaged folder and the same icon under another identity (the
+name "Toolbox Installer Test" and an AppId made for the run, both put
+into a copy of `Toolbox.iss` by replacing its two `#define` lines), and
+runs every step on that: for under a minute the account has "Toolbox
+Installer Test" under Installed apps and in the Start menu, beside the
+real Toolbox. The twin's uninstaller clears
+`%LOCALAPPDATA%\Toolbox Installer Test\updates`, a folder that never
+exists, where the real one clears the real copy's downloads; that
+follows from the name and is why the name is changed and not only the
+AppId. 29 checks either way: a twin leaves out the two about the app
+putting the version under Installed apps right (the app knows the real
+entry only, and writes to it from its own folder only) and reads the
+real copy's entry and shortcut twice instead, which must not have
+moved. That reading leaves the real copy's version out on purpose: the
+owner's copy may take an update while a check runs. **What a twin is
+not**: the file that ships. `package` reads that file (its build
+number, the build machine's paths) and nothing runs it on this PC; what
+the twin proves is the script, the files and the app's side. A twin
+left behind by a run that was stopped is removed under Installed apps,
+and the next run refuses until it is.
 
 Fixture ids: `echo` (key file, folder Jump Boxes), `echo-1p` (1Password
 credential through the fake `op.cmd`), `echo-folder` (folder credential →
@@ -1175,7 +1197,8 @@ check being the same call. Windows Hello in its place. The eye and the
 menu item under a hand (they were pressed through automation). A
 refusal by the control (never seen; the tests play it). The clipboard's
 log past half a megabyte in the app. **The installers of 0.4.0 run**:
-`check-installer.ps1` refuses on this PC now, where Toolbox is installed.
+`check-installer.ps1` refused on this PC, where Toolbox is installed,
+and had no `-Twin` yet.
 
 New in 0.4.1 and not verified: **the icon where an installed copy
 shows it**, that is the Start menu entry, a pinned taskbar button and
@@ -1188,9 +1211,11 @@ Start menu keeps its pictures somewhere of its own and could not be
 looked at without opening it on the owner's screen; the owner's
 installed copy is the first that can show it. Also not seen: the icon
 at 16 and 24 pixels on a real screen (the dev PC draws a title bar's at
-32 and the taskbar's at 64), on Windows 10, and **the installers of
-0.4.1 run** (the same refusal; the installer's script gained one line,
-`SetupIconFile`, and the installer's icon was looked at as a file).
+32 and the taskbar's at 64), on Windows 10, and **the installer files
+of 0.4.1 themselves run**: what ran, on both processors, is their twins
+(`check-installer.ps1 -Twin`, 29 checks each), and the files that ship
+were read (their build number, their icon as Windows shows it, no path
+of the build machine in them).
 
 New in 0.3.1 and not verified: the installer under a hand (its pages
 were never looked at: every run was silent), on a PC other than the one
@@ -1336,9 +1361,14 @@ it and needs a real host to try).
 
 As of 2026-12-03, on `main`. **Version 0.4.1**: 0.4.0 with an icon, a
 bug-fix release the owner asked for the same day (quoted under
-Decisions). **Not released yet as this is written**: this commit is the
-change set, and the release is made from it (the record follows in the
-next commit).
+Decisions). **Released: v0.4.1 (build 17)**,
+https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.4.1,
+the tag on `6cec23e`: for each of win-arm64 and win-x64 an installer, a
+disc image and the zip, with `SHA256SUMS`, `update.json` and
+`update.json.sig`. How the release went is after the change set. The
+commit after the tag is this record and `check-installer.ps1 -Twin`
+(see "End-to-end checks"), which is not in the release and does not
+need to be: it is a test tool.
 
 **The 0.4.1 change set.** The core is untouched.
 
@@ -1395,13 +1425,88 @@ Verified before the commit, on the ARM64 dev PC:
 - `update-rehearsal.ps1`: 17 checks. The new one failed before
   `ShellIcons` existed.
 
-What that did on the owner's desktop: a test window and, four times, a
-small File Explorer window on a scratch folder came up and went again
-(the keyboard was handed back each time); the desktop's icons blinked a
-few times; and `capture.ps1`, before it was mended, took pictures of
-the owner's own Toolbox windows (deleted; the security review says what
-was and was not looked at). Nothing was typed or clicked, and the
-clipboard was not touched.
+**How the 0.4.1 release went** (2026-12-03, from the dev PC).
+
+- The commit is `6cec23e`, the 17th, pushed before anything was
+  packaged. Both packages are build 17; the feed is signed with the key
+  the app trusts.
+- **On both packages, before anything was sent** (x64 under emulation):
+  `check-disc.ps1`, 16 checks each. `Toolbox.exe` in each holds the ten
+  sizes of the icon. Each packaged build against the fixture and the
+  local servers: SSH and a file browser, each in a tab, no error or
+  warning in the log, the icon in the title bar, closed through its own
+  Exit. **Each installer as a twin** (a scratch script then, 16 checks:
+  installed, what Windows was told, the files, the pictures Windows
+  gives for the installer, the uninstaller and the program, uninstalled,
+  the real copy not touched). **The released 0.4.0 zip of each
+  processor**, unpacked and unchanged with a shortcut to it on show in
+  File Explorer, took build 17 from `build\release` as its feed,
+  installed itself, told Windows, came back as 0.4.1.17, file for file
+  the package's folder (273 and 274 files), and the shortcut went from
+  the blank icon to the new one.
+- **Published** with `tools\publish.ps1` after a dry run that would
+  refuse nothing: a draft for `v0.4.1`, nine files, published under its
+  tag. Sixteen and a half minutes by a stopwatch. Two uploads broke off
+  (both disc images, as with 0.4.0) and the script sent each again in
+  the same run.
+- **While the upload ran**: `check-installer.ps1 -Twin`, written then,
+  on both packages, 29 checks each: the installed twin updating itself
+  from the signed feed, the uninstaller surviving that and refusing
+  while the app runs, a clean uninstall, the real copy's entry and
+  shortcut not moved. It was done before the release went public, but
+  that is not the order to keep: it belongs before `publish.ps1`, where
+  the release flow has it now.
+- **Read back from GitHub with no credential**: `releases/latest` is
+  `v0.4.1`, "Toolbox 0.4.1", not a draft; the tag is on `6cec23e`; the
+  SHA-256 and the length GitHub gives for each of the nine files are
+  the local file's; the notes arrived as written; and
+  `releases/latest/download/update.json` serves the feed that was built.
+  No tag but `v0.4.1` was made.
+- **Then copies took the published update**
+  (`check-published-update.ps1`, 8 checks each time, both processors):
+  `-From 0.4.0`, `-From 0.3.1` and `-From 0.3.0`. Each released zip,
+  unpacked and unchanged, against the fixture, found 0.4.1 on GitHub,
+  fetched it over HTTPS, checked it against the signed feed, installed
+  itself, came back as 0.4.1 (build 17), file for file the folder the
+  release was made from, and was offered nothing when it looked again.
+  Each log has `updates: told Windows to draw the program's icon
+  afresh`: the swap is the new version's code, so a copy of any earlier
+  version gets the refresh.
+- 43 Rust tests and 150 app tests again before this record's commit.
+- The packages of 0.4.1 and of every earlier version are still in
+  `build\release` on the dev PC.
+
+What all of this did on the owner's desktop, before the commit and
+after: test windows of Toolbox came up and went again a few dozen
+times (every update check starts a copy two or three times); a small
+File Explorer
+window on a scratch folder came up and went some five times (the
+keyboard was handed back each time); the desktop's icons blinked every
+time a copy updated itself or a twin was installed or removed; "Toolbox
+Installer Test" stood in the Start menu and under Installed apps for
+under a minute, four times; two disc images were mounted and ejected;
+and `capture.ps1`, before it was mended, took pictures of the owner's
+own Toolbox windows (deleted; the security review says what was and was
+not looked at). Nothing was typed or clicked, the clipboard was not
+touched, and the owner's own copy (0.4.0, running the whole time) was
+left alone.
+
+For the owner, new with 0.4.1:
+- **The copy installed on this PC is 0.4.0** and will be offered 0.4.1
+  at its daily look, or at once under Help ▸ Check for Updates…. It is
+  the first copy anywhere that can show what no check could: the Start
+  menu entry, a pinned taskbar button and the entry under Installed
+  apps, before and after the update. If one of them still shows the
+  blank icon afterwards, signing out and in is the first thing to try;
+  if that does not do it, say so, and a session looks at where that
+  place keeps its picture.
+- A test tool photographed your own Toolbox windows (above, and the
+  security review). The pictures are gone and the tools can no longer do
+  it.
+- Still open from before: the duplicate 0.3.1 release under a wrong tag
+  (yours to delete), a backup of the update key, Inno Setup's licence
+  question, the password fallback of the owner check, a code-signing
+  certificate, and the clock on this PC (see "Dev machine").
 
 **Before it, version 0.4.0** (2026-12-03, earlier): the Mac's 0.5.1 and
 0.6.0 brought over (owner, quoted under Decisions). **Released:
@@ -1486,9 +1591,8 @@ would have emptied it.
   remove it). `tools\installer\Toolbox.iss` is unchanged since 0.3.1,
   whose installers passed it on both processors. So **the installers of
   0.4.0 are compiled, scanned for the build machine's paths and put on
-  the discs, and have not been run**. To get the check back, give the
-  script an AppId, a name and a folder of its own to test with, or run
-  it in another account (the note under "End-to-end checks").
+  the discs, and have not been run**. (The check came back with 0.4.1:
+  `check-installer.ps1 -Twin`, see "End-to-end checks".)
 - **Published** with `tools\publish.ps1` after a dry run that would
   refuse nothing: a draft for `v0.4.0`, nine files, published under its
   tag. Fifteen and a half minutes. Two uploads broke off (both disc
