@@ -18,18 +18,24 @@
         tools\e2e\ui.ps1 drag    -X <px> -Y <px> -ToX <px> -ToY <px>      relative to the main window
         tools\e2e\ui.ps1 keys    -Keys '<SendKeys syntax>'               e.g. '^+{]}' for Ctrl+Shift+]
         tools\e2e\ui.ps1 text    -Text 'echo hello'                      typed literally
+        tools\e2e\ui.ps1 cursor  -Id ... [-X <percent across>] [-Y <percent down>]
+                                                       moves the real pointer over the element (its middle unless
+                                                       said) without clicking, and says which cursor Windows shows
+                                                       there: "arrow", "ibeam", "size-we" ..., "hidden", or
+                                                       "custom 32x32 hot 16,16" for one a program made
         tools\e2e\ui.ps1 foreground
 
     "invoke", "expand", "select", "setvalue", "value" and "focus" use
     automation and touch neither the mouse nor the keyboard; nor does
     "press", which is for buttons that offer no pattern. "click", "drag", "keys" and
     "text" are real input: they bring the app to the front first and refuse
-    to type when another program has the keyboard.
+    to type when another program has the keyboard. "cursor" moves the real
+    pointer and presses nothing.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('windows', 'tree', 'find', 'invoke', 'expand', 'collapse', 'select', 'setvalue', 'value', 'focus', 'press', 'click', 'clickat', 'drag', 'keys', 'text', 'foreground')]
+    [ValidateSet('windows', 'tree', 'find', 'invoke', 'expand', 'collapse', 'select', 'setvalue', 'value', 'focus', 'press', 'click', 'clickat', 'drag', 'keys', 'text', 'cursor', 'foreground')]
     [string]$Action,
     [string]$Id,
     [string]$Name,
@@ -65,6 +71,19 @@ if (-not ('ToolboxE2E.Input' -as [type])) {
 [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
 [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
+'@
+}
+if (-not ('ToolboxE2E.Cursor' -as [type])) {
+    Add-Type -Namespace ToolboxE2E -Name Cursor -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
+[StructLayout(LayoutKind.Sequential)] public struct CURSORINFO { public int Size; public int Flags; public IntPtr Handle; public POINT Position; }
+[StructLayout(LayoutKind.Sequential)] public struct ICONINFO { public bool IsIcon; public int HotX; public int HotY; public IntPtr Mask; public IntPtr Color; }
+[StructLayout(LayoutKind.Sequential)] public struct BITMAP { public int Type, Width, Height, WidthBytes; public short Planes, BitsPixel; public IntPtr Bits; }
+[DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CURSORINFO info);
+[DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr instance, IntPtr name);
+[DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr icon, out ICONINFO info);
+[DllImport("gdi32.dll")] public static extern int GetObject(IntPtr handle, int size, out BITMAP bitmap);
+[DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr handle);
 '@
 }
 [ToolboxE2E.Input]::SetThreadDpiAwarenessContext([IntPtr](-4)) | Out-Null
@@ -311,6 +330,55 @@ switch ($Action) {
         $escaped = [regex]::Replace($Text, '[+^%~(){}\[\]]', { param($m) '{' + $m.Value + '}' })
         [System.Windows.Forms.SendKeys]::SendWait($escaped)
         Write-Host "typed: $Text"
+    }
+    'cursor' {
+        $element = Find-Element
+        $r = $element.Current.BoundingRectangle
+        if ($r.IsEmpty) { throw "not on screen: $(Describe $element)" }
+        Set-Foreground
+        Assert-Foreground
+        $across = if ($PSBoundParameters.ContainsKey('X')) { $X } else { 50 }
+        $down = if ($PSBoundParameters.ContainsKey('Y')) { $Y } else { 50 }
+        $px = [int]($r.X + $r.Width * $across / 100); $py = [int]($r.Y + $r.Height * $down / 100)
+        [ToolboxE2E.Input]::SetCursorPos($px, $py) | Out-Null
+        Start-Sleep -Milliseconds 150
+        # A step each way through the system's own input, so the window under
+        # the pointer is told the mouse moved, as it is when a hand moves it.
+        [ToolboxE2E.Input]::mouse_event(0x0001, 1, 0, 0, [UIntPtr]::Zero)
+        Start-Sleep -Milliseconds 60
+        [ToolboxE2E.Input]::mouse_event(0x0001, [uint32]::MaxValue, 0, 0, [UIntPtr]::Zero)
+        # A remote desktop answers with its pointer a moment later.
+        Start-Sleep -Milliseconds 900
+
+        $info = New-Object ToolboxE2E.Cursor+CURSORINFO
+        $info.Size = [System.Runtime.InteropServices.Marshal]::SizeOf($info)
+        [ToolboxE2E.Cursor]::GetCursorInfo([ref]$info) | Out-Null
+        $shape = $null
+        if (($info.Flags -band 1) -eq 0 -or $info.Handle -eq [IntPtr]::Zero) { $shape = 'hidden' }
+        else {
+            $standard = [ordered]@{
+                arrow = 32512; ibeam = 32513; wait = 32514; cross = 32515; 'size-nwse' = 32642; 'size-nesw' = 32643
+                'size-we' = 32644; 'size-ns' = 32645; 'size-all' = 32646; no = 32648; hand = 32649; 'arrow-busy' = 32650
+            }
+            foreach ($name in $standard.Keys) {
+                if ([ToolboxE2E.Cursor]::LoadCursor([IntPtr]::Zero, [IntPtr]$standard[$name]) -eq $info.Handle) { $shape = $name; break }
+            }
+            if (-not $shape) {
+                # One a program made: its size and the point of it that points.
+                $icon = New-Object ToolboxE2E.Cursor+ICONINFO
+                if ([ToolboxE2E.Cursor]::GetIconInfo($info.Handle, [ref]$icon)) {
+                    $bitmap = New-Object ToolboxE2E.Cursor+BITMAP
+                    $from = if ($icon.Color -ne [IntPtr]::Zero) { $icon.Color } else { $icon.Mask }
+                    [ToolboxE2E.Cursor]::GetObject($from, [System.Runtime.InteropServices.Marshal]::SizeOf($bitmap), [ref]$bitmap) | Out-Null
+                    # A cursor in black and white keeps its two pictures one above the other.
+                    $height = if ($icon.Color -ne [IntPtr]::Zero) { $bitmap.Height } else { [int]($bitmap.Height / 2) }
+                    $shape = "custom $($bitmap.Width)x$height hot $($icon.HotX),$($icon.HotY)"
+                    foreach ($handle in $icon.Mask, $icon.Color) { if ($handle -ne [IntPtr]::Zero) { [ToolboxE2E.Cursor]::DeleteObject($handle) | Out-Null } }
+                }
+                else { $shape = 'custom' }
+            }
+        }
+        Write-Host "cursor at $across%,$down% of $(if ($Id) { $Id } else { $Name }): $shape"
     }
     'foreground' {
         Set-Foreground

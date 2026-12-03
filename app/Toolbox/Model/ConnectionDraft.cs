@@ -74,6 +74,9 @@ internal sealed class ConnectionDraft : FormDraft
     private string agentSocket = "";
 
     public string Id { get; private set; } = "";
+
+    /// <summary>The connection has a password of its own in the vault as the editor opens.</summary>
+    public bool HasStoredPassword { get; private set; }
     public IReadOnlyList<string> Tags { get; private set; } = [];
     public string? Source { get; private set; }
 
@@ -109,6 +112,7 @@ internal sealed class ConnectionDraft : FormDraft
                 break;
             case AuthKind.StoredPassword:
                 authMethod = AuthMethod.Stored;
+                HasStoredPassword = true;
                 break;
             case AuthKind.FolderCredential:
                 authMethod = AuthMethod.Folder;
@@ -169,9 +173,11 @@ internal sealed class ConnectionDraft : FormDraft
     public bool UsesAgent => authMethod == AuthMethod.Agent;
     public bool IsGenerated => Source is not null;
     public string UsernameHint => kind == ConnectionKind.Rdp ? @"DOMAIN\user or user@domain" : "user";
-    public string StoredPasswordNote => IsNew
-        ? "Kept encrypted in the vault, just for this connection."
-        : "Leave blank to keep the stored password.";
+    public string StoredPasswordNote => HasStoredPassword
+        ? "Leave blank to keep the stored password. The eye shows it, and has Windows confirm it's you first."
+        : IsNew
+            ? "Kept encrypted in the vault, just for this connection."
+            : "Leave blank to keep the stored password.";
 
     // The same list instances every time, so a bound drop-down is not rebuilt on each keystroke.
     private static readonly IReadOnlyList<Choice<AuthMethod>> SshChoices =

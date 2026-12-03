@@ -348,6 +348,8 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
         RemoteDesktopSwitched("Share Clipboard", AppSettings.Shared.RdpShareClipboard);
     }
 
+    private void OnShowClipboardLog(object sender, RoutedEventArgs e) => Remote.ClipboardLog.Shared.Reveal();
+
     private static void RemoteDesktopSwitched(string name, bool on)
     {
         Log.Info($"remote desktop: {name} {(on ? "on" : "off")}");

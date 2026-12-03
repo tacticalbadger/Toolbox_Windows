@@ -125,7 +125,7 @@ $store = $store.Replace('@DIR@', $Dir.Replace('\', '\\'))
 [System.IO.File]::WriteAllText((Join-Path $Dir 'store.json'), $store, $Utf8)
 
 # A fresh vault and key each time, and no owner check for these runs.
-foreach ($name in 'vault.json', 'vault.key', 'toolbox.log') {
+foreach ($name in 'vault.json', 'vault.key', 'toolbox.log', 'remote-desktop-clipboard.log', 'remote-desktop-clipboard-previous.log') {
     Remove-Item (Join-Path $Dir $name) -ErrorAction SilentlyContinue
 }
 [System.IO.File]::WriteAllText((Join-Path $Dir 'settings.json'), "{`n  `"vaultRequiresAuth`": false`n}`n", $Utf8)

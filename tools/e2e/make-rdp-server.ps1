@@ -20,9 +20,12 @@
         127.0.0.1:3391   the same with the graphics pipeline (H.264)
 
     Options of the server itself: --port <n>, --graphics-pipeline, --paste,
-    --copy-text <text>. It logs sizes and counts, never clipboard contents.
-    Its certificate is self-signed, so the app shows the certificate warning
-    first.
+    --copy-text <text>, --pointers (a pointer that changes as a desktop's
+    does: two arrows when a session starts and while the mouse is in the
+    left third of the desktop, the standard arrow in the middle, none on
+    the right). It logs sizes and counts, never clipboard contents, and
+    names every key it sees ("key: down 1d"). Its certificate is
+    self-signed, so the app shows the certificate warning first.
 #>
 [CmdletBinding()]
 param([string]$Dir)
@@ -33,15 +36,16 @@ Set-StrictMode -Version 2
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Dir) { $Dir = Join-Path $Root 'build\e2e-rdp' }
 
-# The Mac repository at Toolbox 0.3.0, and the IronRDP revision it pins.
-$MacCommit = '63eaabd5eca92a4674c609010be2a11a6ca40082'
+# The Mac repository at Toolbox 0.6.0 (its test server gained a scriptable
+# pointer and a log of the keys it sees), and the IronRDP revision it pins.
+$MacCommit = '62246acd5abb168018b8f6dca1c3ebad51bb7d86'
 $MacRaw = "https://raw.githubusercontent.com/tacticalbadger/Toolbox/$MacCommit"
 $IronRdp = '0a79fd2178c79b3d8920b6e76f2a9da5db6331ca'
 $Files = @(
     @{ From = 'core/toolbox-core/src/rdp_test_server.rs'; To = 'src\rdp_test_server.rs'
-       Sha256 = '41fc25b7903b4f5f8c99c73a8e85cb3e91dac67d9fed3bd37056bc3aa7d814bb' },
+       Sha256 = '9690eb3e4dd8901e178063f03cbffabcc65dc090e9036db8a0f63c157d95cb9d' },
     @{ From = 'core/toolbox-core/examples/rdp_server.rs'; To = 'src\main.rs'
-       Sha256 = '218f3c73924fbae9a1d615a2e0617387bacc3382b75de394eb514118074d410b' },
+       Sha256 = '41ecc1c2a0b720d93f0ab5f6f22a5d10acad9cdf087c238fa2b59e3d866eb67f' },
     @{ From = 'core/toolbox-core/tests/data/quadrants.h264'; To = 'tests\data\quadrants.h264'
        Sha256 = '15c0640af09933f62e5fd110c81bc97cdf1223cd05acb9d84900364f146e7b3e' },
     # Keeps the dependencies at the versions the Mac build was tested with.

@@ -138,14 +138,8 @@ internal sealed class FormBuilder
         return grid;
     }
 
-    /// <summary>A password box; <paramref name="changed"/> receives what is typed.</summary>
-    public static PasswordBox Secret(Action<string> changed, string automationId)
-    {
-        var box = new PasswordBox();
-        box.PasswordChanged += (_, _) => changed(box.Password);
-        AutomationProperties.SetAutomationId(box, automationId);
-        return box;
-    }
+    // A field for a secret is a SecretField (SecretField.cs): dots, and an eye
+    // that shows what was typed or, after asking, what is stored.
 
     /// <summary>A drop-down over a list property of the draft, with the selected entry bound two-way.</summary>
     public static ComboBox Choice(string itemsPath, string selectedPath, string? automationId = null)

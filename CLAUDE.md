@@ -37,9 +37,16 @@ parity** (owner, 2026-11-19). Two places to read it:
 - The Mac repo itself has moved on since: 0.3.0 (2026-11-20: RDP
   clipboard, graphics pipeline, credential search), 0.3.1 (2026-11-23:
   one provider per folder, folders follow provider names), 0.4.0
-  (2026-11-24: sessions in tabs, local terminals, find, a keyboard fix)
-  and 0.5.0 (2026-11-24: Sparkle updates). Windows 0.3.0 carries all of
-  them. Clone it somewhere outside this repo to compare (it is public;
+  (2026-11-24: sessions in tabs, local terminals, find, a keyboard fix),
+  0.5.0 (2026-11-24: Sparkle updates), 0.5.1 (2026-12-03: the remote
+  desktop's pointer takes the shape the host gives it) and 0.6.0
+  (2026-12-03, tag on `62246ac`, `main` at `916ef31`: the clipboard made
+  sturdier and logged, the ⌘ key, stored passwords shown behind an eye).
+  Windows 0.3.0 carries those up to 0.5.0, and 0.4.0 the two after it.
+  `git ls-remote https://github.com/tacticalbadger/Toolbox.git
+  refs/heads/main` says whether it has moved since (the old clone beside
+  this one cannot fetch: its `origin` is the old address).
+  Clone it somewhere outside this repo to compare (it is public;
   `git clone` into a scratch folder); do not add it as a remote here. Its
   README "What works" is the parity checklist, `docs/release-notes/` its
   changelog, and its CLAUDE.md says why things are the way they are. Its
@@ -83,6 +90,37 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   process to place and watch. Do not swap it for another approach unless
   they ask. (The owner believed the Mac used iTerm2. It does not: iTerm2
   is GPL and has no library form; the Mac runs a shell in SwiftTerm.)
+- **Parity with the Mac's 0.5.1 and 0.6.0, released as 0.4.0** (owner,
+  2026-12-03: "the macos version of this app has been updated with bug
+  fixes and features. update this app for parity, and build a new
+  release"). What the Mac's owner had asked of it, the day before, was
+  three things: the cursor should change at a window's edge in a remote
+  desktop, Mac-to-remote clipboard "is still not working", and passwords
+  typed in should be dots with an eye. What that came to here, each
+  Claude's call and open to change:
+  - **The eye is the Mac's, part for part** (`SecretField`,
+    `VaultManager.SecretToShowAsync`): see the invariants.
+  - **The clipboard's log is built, with what Windows can know.** The Mac
+    logs its own clipboard protocol; here Microsoft's control does the
+    protocol and tells nobody, so the log has the app's side: offered or
+    not and why not, what the control answered, that something was
+    copied on the remote. Enough to answer the questions the Mac's notes
+    list (did the channel open, did the pane have the keyboard, was the
+    offer taken).
+  - **A refused offer is tried again on the Mac's schedule** (1, 2, 4, 8,
+    16 s, then every 30 s). It used to be tried five times a second.
+    Unlike the Mac's it never gives up: nothing here could tell the user
+    it had (no notice can be drawn over the control).
+  - **Nothing was built for the pointer or for the ⌘ key**: the control
+    has always done both (shown the host's pointer; sent Ctrl+C and
+    Ctrl+V as themselves). Both were checked for the first time, against
+    the Mac's test server. So View ▸ Remote Desktop has no fourth switch
+    here.
+  - **"Build a new release" was taken to mean published**, as "build
+    releases" was on 2026-11-25, and as the Mac's sessions took the same
+    words that week.
+  - **0.4.0 and not 0.3.2**: there are new things to see (the eye, a menu
+    item), which is the Mac's reason for its 0.6.0.
 - **Updates over the air: a feed signed with the app's own key** (owner,
   2026-11-25, offered next to Velopack and "not now"). The mechanism is
   Claude's: `update.json` on every GitHub Release, ECDSA P-256 signature,
@@ -135,10 +173,13 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   Windows warning; nothing but the clipboard is redirected; the window
   has no Mica backdrop (see the gotchas); Windows versions are numbered
   on their own (0.2.1 carries the Mac's 0.3.0 changes, 0.3.0 the Mac's
-  0.3.1 to 0.5.0).
+  0.3.1 to 0.5.0, 0.4.0 the Mac's 0.5.1 and 0.6.0).
 - Paths: app data in
   `%APPDATA%\Toolbox\{connections.json,vault.json,vault.key,settings.json}`;
-  log and WebView2 profile in `%LOCALAPPDATA%\Toolbox`; `known_hosts`
+  log and WebView2 profile in `%LOCALAPPDATA%\Toolbox` (`logs\toolbox.log`,
+  and beside it since 0.4.0 `remote-desktop-clipboard.log`, the
+  clipboard's log; a run with `TOOLBOX_LOG_PATH` keeps both in that
+  log's folder, so `build\e2e` for the fixture); `known_hosts`
   shared with Windows OpenSSH at `%USERPROFILE%\.ssh\known_hosts`; SSH
   agent is the named pipe `\\.\pipe\openssh-ssh-agent` (1Password's agent
   serves the same pipe); `op.exe` looked up on `PATH`,
@@ -168,8 +209,11 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   SSH, `Theme`; `LocalTerminalPane`, `WindowsTerminal`,
   `EmbeddedWindowHost`, `TerminalLedger` for local terminals), `Files/` (`FileBrowserPane`,
   `FileBrowserModel` with `LocalNames`), `Remote/` (`RdpPane`,
-  `RdpClientHost` with `RdpClipboard`), `Sidebar/` (`SidebarView`,
-  `SidebarNode`, the four editors, `FormBuilder`, `CredentialPicker`),
+  `RdpClientHost` with `RdpClipboard`, `ClipboardLog` with
+  `ClipboardSharing`: when the clipboard is offered and taken, and the
+  log of it), `Sidebar/` (`SidebarView`,
+  `SidebarNode`, the four editors, `FormBuilder`, `CredentialPicker`,
+  `SecretField` with `SecretReveal`: the password field with the eye),
   `Model/` (`AppModel`, `VaultManager`,
   `OwnerCheck`, `CredentialResolver`, `ProviderSync`, the drafts),
   `Support/` (`AppPaths`, `AppSettings`, `Log`, `Prompts`, `Icons`,
@@ -182,7 +226,9 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
 - `app/Toolbox.Tests/` — xunit tests for the app's own logic (how a
   desktop is placed in a pane, credential search, names and text that
   come from a server, tab titles, folder moves, Terminal profiles, the
-  update feed and the file swap, the installed copy's registry entry).
+  update feed and the file swap, the installed copy's registry entry,
+  the password field with the eye, when the clipboard is offered and
+  what its log says).
   `tools\build.ps1 test` runs them after
   the Rust tests. Not covered yet: `PaneTree`, `PaneLayout`, most of the
   drafts.
@@ -197,7 +243,8 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   publish`). `tools/update-key.ps1` — the update key: create, check,
   sign, verify, export, import. `tools/e2e/` — `make-fixture.ps1`,
   `make-rdp-server.ps1`, `servers.ps1`, `launch.ps1`, `capture.ps1`,
-  `ui.ps1` (UI Automation and synthetic input), `update-rehearsal.ps1`,
+  `ui.ps1` (UI Automation and synthetic input; `cursor` says which
+  pointer Windows shows over an element), `update-rehearsal.ps1`,
   `check-disc.ps1`, `check-installer.ps1`, `check-published-update.ps1`.
 - `VERSION` holds the marketing version; the build number is the commit
   count (`FileVersion` 0.1.0.N, shown in Help ▸ About and the log's first
@@ -242,6 +289,26 @@ Things that bite on this machine:
 - **Windows Hello is not set up** (`UserConsentVerifier` reports
   DeviceNotPresent), so the owner check always takes the password path
   here and the Hello path has never run.
+- **The Windows Security dialog (the owner check's password question)
+  cannot be answered or dismissed by a session.** Found 2026-12-03:
+  automation sees nothing inside it, Esc typed into it is ignored (with
+  the dialog in front), a close message is ignored, and its process
+  (`CredentialUIBroker`) cannot be ended from this account. While it is
+  up the app's own window does not answer automation either (`ui.ps1`
+  waits a minute and fails). **The only way out is to stop the test
+  instance by its path**, and the dialog goes with it. So: never bring
+  the owner check up in a run nobody is watching unless that is the
+  thing being looked at, and then end by stopping the instance. To see
+  it asked with the vault open: start on the fixture (requirement off),
+  switch Vault ▸ Confirm It's You Before Unlocking on from the menu
+  (switching it on asks nothing), then do what should ask.
+  `capture.ps1` lists the dialog (`system dialog: "Windows Security"`)
+  but its picture is blank, by Windows' design.
+- **Toolbox is installed on this PC for the account** (the owner's own
+  copy, 0.3.1 in `%LOCALAPPDATA%\Programs\Toolbox`, seen 2026-12-02).
+  `check-installer.ps1` therefore refuses here, as it is meant to (see
+  "End-to-end checks"). A test instance is one started from `build\`;
+  the installed one is never touched.
 - The harness runs Windows PowerShell 5.1 (`&&` is a parse error) and Git
   Bash. Keep scripts ASCII: 5.1 reads BOM-less files as ANSI. `2>&1` on a
   native command turns stderr lines into error records.
@@ -269,6 +336,16 @@ Things that bite on this machine:
   clipboard to the local test server. Do not write to the clipboard
   unless it holds plain text only, and put it back; prefer automation
   patterns and window messages to real keys and clicks.
+  **Putting it back is not simple.** On 2026-12-03 the clipboard was
+  empty (Windows' change count 0, no formats); a test put a phrase on it
+  twice and then called `Clipboard.Clear()`, which does not empty the
+  clipboard: it leaves an empty object behind (two formats, "DataObject"
+  and "Ole Private Data", nothing to paste). The harness's permission
+  check then refused `EmptyClipboard`. So a clipboard that was empty
+  cannot be made exactly as it was from here; say so to the owner when a
+  test has touched it. `servers.ps1 start -RdpArgs '--pointers'` (or any
+  `-RdpArgs` without `--paste`) keeps the test server on 3390 from
+  asking for what the clipboard holds.
 - The clock stepped back seven minutes during one session, and again on
   2026-11-25: do not read much into gaps between log timestamps. It also
   fools the build: a source file saved "before" the last build is not
@@ -276,6 +353,16 @@ Things that bite on this machine:
   argument that did nothing). When a change seems to have no effect,
   check `Toolbox.dll`'s time or build with `dotnet build
   --no-incremental`. `package` always compiles afresh.
+  **What it is, measured 2026-12-02 in a Heracles session**: the clock
+  is set forward by exactly 438.7 s (7 min 19 s) and, eight or nine
+  minutes later, back by the same, over and over: two sources of the
+  time that disagree, each putting it right in turn. Windows records
+  every step: `Get-WinEvent -FilterHashtable @{LogName='System';
+  ProviderName='Microsoft-Windows-Kernel-General'; Id=1} -MaxEvents 12`.
+  Nothing a session can mend. Time things with a stopwatch; a test run
+  reported as seven minutes long has had a step in it, and one failure
+  in such a run of a test that reads the clock is to be run again
+  before it is believed.
 - Real keys and clicks from the harness go through `ui.ps1`, which
   refuses to type when another program is in front. The harness's
   permission check refused a test that started a Windows Terminal window
@@ -448,6 +535,46 @@ offer `UpdateOffer` with `UpdateSummary`, `UpdateNotes`, `UpdateInstall`,
 `UpdateLater`. Workspace tabs are not in the automation tree (a `Border`
 has no peer): read the `tabs:` log line.
 
+Since 0.4.0: `--demo-secrets <connection|credential|provider>` (a run on
+a fixture only: stores connection `stored-local` with password
+`fixture-password`, credential `vault-fixture` with that password and
+passphrase `fixture-passphrase`, and `fixture-bind-password` for the
+fixture provider's bind account, logs `demo-secrets: stored for …`, and
+opens the editor named). A password field is three elements: the box of
+dots keeps the field's old id (`Password`, `Passphrase`,
+`BindPassword`…; its value can be set and not read), the readable box
+that takes its place is that id with `Shown` (`ui.ps1 value -Id
+PasswordShown` reads what is on show), and the eye is that id with `Eye`
+(named "Show Password" or "Hide Password"; its help text is "Show what
+is stored" while the field holds dots for a stored secret; `invoke`
+presses it). A reason nothing could be shown is `<id>Problem`. The log
+says `vault: put on screen: the password of “…”` for each showing. Menu
+item `RdpClipboardLog` (it opens a File Explorer window: close it
+again). **Do not press an eye with the owner check on unless that is the
+check**: see "Dev machine" for the dialog nothing can dismiss.
+
+The clipboard's log (`build\e2e\remote-desktop-clipboard.log` for the
+fixture; the app's log names the session, `clipboard log s1`, in its
+`rdp: connecting` line) reads, for a session that was given the keyboard
+with text on the clipboard: `session: connecting; clipboard sharing is
+on…`, `session: connected; the Remote Desktop control's clipboard is
+open`, `pane: has the keyboard`, `this PC: change N holds text; offered
+to the remote desktop`; and with the pane in the background, `this PC:
+change N holds text; not offered, the pane does not have the keyboard`.
+The wording is pinned by `TheLogSaysWhatHappenedAndNothingOfWhatWasCopied`:
+change both together.
+
+The remote pointer: `servers.ps1 start -RdpArgs '--pointers'`, connect
+`rdp-local`, then `ui.ps1 cursor -Id RdpPane -X 10` (and 50, and 90)
+has to say `custom 32x32 hot 16,16` (the server's two arrows), `arrow`
+and `hidden`; the server's log says `pointer: two arrows` and so on as
+the mouse gets to each third. `cursor` moves the real pointer and
+presses nothing. The server also names every key (`key: down 1d`, with
+`e0` before an extended key's code): Ctrl+V typed into the pane (`ui.ps1
+clickat` inside it, then `keys '^v'`) reads `down 1d`, `down 2f`, `up
+2f`, `up 1d`, and the burst of `key: up …` lines before it is the
+control letting go of every modifier as the pane is given the keyboard.
+
 The sidebar builds only the rows on screen (since 0.3.0), so a row
 further down is not in the automation tree until it is scrolled to.
 `ui.ps1` does that by itself when an id is not found: it pages the
@@ -469,12 +596,19 @@ over HTTPS, which `--updater-feed github` covers (done once against
 v0.3.0, see Current state).
 
 **The RDP test server** is the Mac repo's IronRDP one. It is not in this
-repo: `make-rdp-server.ps1` fetches its three source files from the
-public Mac repo at the 0.3.0 commit (SHA-256 checked) into `build\e2e-rdp`
+repo: `make-rdp-server.ps1` fetches its source files from the
+public Mac repo at the 0.6.0 commit (`62246ac`; SHA-256 checked; it was
+the 0.3.0 commit until Windows 0.4.0, and the newer one adds `--pointers`
+and the log of keys) into `build\e2e-rdp`
 and builds them; `servers.ps1` starts it on :3390 (`--paste`: asks for
 whatever the app announces on its clipboard and logs the size) and on
 :3391 (the same with `--graphics-pipeline`). `-RdpArgs '--copy-text hi'`
-makes the first one copy text on its side instead. Logs:
+makes the first one copy text on its side instead, and `-RdpArgs
+'--pointers'` gives it a pointer that changes (and no `--paste`). To
+move to a later commit of the Mac's: its digests are `git show
+<commit>:<file>` hashed as git stores it (the lock file and the IronRDP
+revision have not changed since 0.3.0; if they do, the manifest in the
+script changes with them). Logs:
 `build\e2e\rdp_server.log`, `rdp_gfx_server.log` (`layouts=[…]` are the
 resize requests, `graphics=` the pipeline's capability set).
 
@@ -597,6 +731,42 @@ Carried over from the Mac:
   across it (a folder node's id holds its path, so the node is a new one
   and its expansion has to be carried over, in memory and in
   `settings.json`).
+- **Showing a stored secret goes through `VaultManager.SecretToShowAsync`
+  and nothing else** (the Mac's `secretToShow`). It runs the owner check
+  every time, also with the vault open (once, not twice, when it has to
+  open the vault first: `AsksBeforeShowing`), unless the vault's own
+  requirement is switched off. `SecretField` keeps a fetched secret in
+  its text only while it is on show; hiding it empties the field again,
+  which is also what keeps "blank keeps what is stored" true, and the
+  box that is out of sight is emptied whenever the other takes its
+  place. The dots of a stored secret are a placeholder of eight, not the
+  secret. Private keys are not shown. What the field does is
+  `SecretReveal`, with no view in it, and that is what the tests drive.
+  A new editor field for a secret uses `SecretField`
+  (`FormBuilder.Secret` is gone); do not hand a stored secret to a view
+  any other way.
+- **The clipboard's log** (`ClipboardLog`, `ClipboardSharing`): what was
+  offered, taken and refused, a line each. Rules for a line, which the
+  security review states as promises: fixed words and counts only; never
+  text, a length, a file's name or size, a host's name, a format's name,
+  or the control's words for a failure (those go to the app's own log,
+  as before; this log gets the failure's number). A session is `sN`,
+  counted from 1 at every launch. What sort of thing the clipboard holds
+  comes from `IsClipboardFormatAvailable`, which opens nothing. This log
+  is the first thing to read when a paste is reported not to have
+  arrived: it says whether the session had a clipboard at all, whether
+  the pane had the keyboard, whether the control took the offer, and
+  whether anything was ever copied on the remote. **What it cannot say**
+  is what the host asked for or was given: the control does that part
+  and tells nobody.
+- **When the clipboard is offered is decided in `ClipboardSharing`**, not
+  in the pane: only with the keyboard; this PC's before the remote's
+  when both have something new; the remote's once more just as the
+  keyboard is given up; nothing either way while Share Clipboard is off.
+  A refusal by the control (an exception from `OfferLocal` or
+  `TakeRemote`) waits 1, 2, 4, 8, 16 and then 30 s before the next try,
+  by a stopwatch, and a new copy (Windows' change count moved) starts
+  over at once. No refusal has ever been seen from the control.
 
 Found on Windows:
 - **Static field order.** C# initialises static fields in file order.
@@ -890,6 +1060,20 @@ file's passphrase prompt, private keys from the vault, Windows 10, the
 x64 build on x64 hardware (it has run under emulation here), and a
 coworker actually installing a release.
 
+New in 0.4.0 and not verified: anything against a real Windows host
+(which pointer shapes it sends and at which sizes; whether the control
+ever refuses an offer, and what the clipboard's log looks like for a
+paste there). **The owner check answered before a password is shown**:
+the dialog was seen to come up with the vault open and nothing shown
+behind it, and nobody could answer it (a session cannot, see "Dev
+machine"), so a right answer showing the password and Cancel leaving the
+field as it was rest on tests of `SecretReveal` and on the vault's own
+check being the same call. Windows Hello in its place. The eye and the
+menu item under a hand (they were pressed through automation). A
+refusal by the control (never seen; the tests play it). The clipboard's
+log past half a megabyte in the app. **The installers of 0.4.0 run**:
+`check-installer.ps1` refuses on this PC now, where Toolbox is installed.
+
 New in 0.3.1 and not verified: the installer under a hand (its pages
 were never looked at: every run was silent), on a PC other than the one
 that built it, on x64 hardware and on Windows 10, and downloaded from
@@ -961,6 +1145,31 @@ From the Mac's 0.3.1, 0.4.0 and 0.5.0, in Windows 0.3.0:
   Check for Updates… and Check for Updates Automatically.
 - Not from the Mac: the sidebar tree builds only the rows on screen.
 
+From the Mac's 0.5.1 and 0.6.0, in Windows 0.4.0:
+- 0.5.1, the remote pointer's shape: **nothing to do**, the control has
+  always shown it. Checked for the first time (see "End-to-end checks"):
+  two arrows, the arrow and no cursor, where the server sends each.
+- 0.6.0, stored passwords behind an eye: built, the Mac's rules (see the
+  invariants). Where the Mac asks for Touch ID, Windows asks what the
+  vault asks: Windows Hello, or the account password.
+- 0.6.0, the clipboard's log and View ▸ Remote Desktop ▸ Show Clipboard
+  Log: built, with the app's side of the exchange only (see Decisions).
+  The Mac opens Finder on the file; this opens File Explorer on it.
+- 0.6.0, an offer that is refused is made again: built for what the
+  control can refuse (see the invariants). The Mac's other clipboard
+  fix (a host that restarts its side was told the clipboard was empty)
+  is inside the protocol, which is the control's here.
+- 0.6.0, the ⌘ key (⌘C/X/V/A/Z as Control shortcuts, the Windows key
+  held back, keys let go when the pane loses the keyboard): **nothing
+  to do**. Ctrl+V arrives as Control and V, seen in the server's log,
+  and the control lets go of every modifier on the host when the pane is
+  given the keyboard. There is no fourth switch under View ▸ Remote
+  Desktop.
+- Testing aids: `--demo-secrets`. Not `-demoShowSecrets` or
+  `-demoHideSecrets` (the checks press the eye through automation),
+  nor `--demo-pointer` and `--demo-rdp-keys` (`ui.ps1 cursor` and real
+  keys do those).
+
 Missing, in suggested order:
 1. **VNC** (`vnc.rs` in the core + a test server + `VncPane`).
 2. Code signing. An installer, a disc image, zips, `publish.ps1` and
@@ -1005,7 +1214,65 @@ it and needs a real host to try).
 
 ## Current state (update in every commit)
 
-As of 2026-11-25, on `main`. **Version 0.3.1**: 0.3.0 with an installer
+As of 2026-12-03, on `main`. **Version 0.4.0**: the Mac's 0.5.1 and 0.6.0
+brought over (owner, 2026-12-03, quoted under Decisions). **This commit
+is what 0.4.0 is built from**; how the release went is in the commit
+after it, below this section's first part.
+
+**The 0.4.0 change set.** The core is untouched. In the app:
+
+- **Stored passwords behind an eye**: `Sidebar\SecretField.cs`
+  (`SecretReveal`, `SecretField`), `VaultManager.SecretToShowAsync`, the
+  three editors, a flag on each draft for "something is stored", notes
+  under the fields. `FormBuilder.Secret` is gone.
+- **The clipboard's log**: `Remote\ClipboardLog.cs` (`ClipboardLog`,
+  `ClipboardSharing`, `LocalClipboard`), `RdpPane` handing its clipboard
+  decisions to it, View ▸ Remote Desktop ▸ Show Clipboard Log. A refused
+  offer backs off (it was tried five times a second).
+- **Nothing for the pointer or the keys**: checked, not built.
+- Testing: `--demo-secrets`; `ui.ps1 cursor`; `make-rdp-server.ps1`
+  fetches the Mac's 0.6.0 test server; `make-fixture.ps1` removes the
+  clipboard's log with the rest.
+- The README, the security review (an addendum), release notes for
+  0.4.0, and these notes (which now say what the clock on this PC does,
+  what cannot be done about the Windows Security dialog, and what
+  `Clipboard.Clear()` leaves behind).
+
+Verified before the commit, on the ARM64 dev PC: 43 Rust tests, 146 app
+tests (37 new). In the app against the fixture and the local servers:
+
+- **The eye, in all three editors**, by automation: dots and "Show what
+  is stored"; pressed, the stored password on show (`fixture-password`,
+  `fixture-passphrase`, `fixture-bind-password`) and the eye "Hide";
+  pressed again, dots, and the log's `vault: put on screen: …` line once
+  for each showing. Pictures of the three.
+- **The question before a showing**: with the requirement switched on
+  while the vault was open, pressing the eye brought the Windows
+  Security dialog up and both fields stayed dots behind it. It could not
+  be answered or cancelled from the session (see "Dev machine"); the
+  test instance was stopped.
+- **The remote pointer** against the test server with `--pointers`:
+  `custom 32x32 hot 16,16`, `arrow`, `hidden`, and the first again, as
+  the mouse went to a tenth, half, nine tenths and a tenth of the way
+  across the pane.
+- **The clipboard's log**, one session: connecting, connected, the pane
+  with the keyboard, a test phrase offered ("holds text"), the keyboard
+  given up, a second phrase not offered. Neither phrase is in either
+  log. The server saw the announcements (`text=true` once). Show
+  Clipboard Log opened File Explorer on the fixture's folder.
+- **Ctrl+V and Ctrl+C typed into the pane** reached the server as Control
+  with V and with C.
+
+What that cost the owner's desktop, said plainly: the pointer was moved
+over the test window a few times; a File Explorer window was opened and
+closed; a Windows Security dialog stood on screen for some minutes until
+the test instance was stopped; and **the clipboard**, which was empty
+(Windows' change count 0), held a test phrase for about four seconds and
+is now empty of content but not as it was (an empty object is on it:
+see "Dev machine"). The harness's permission check refused the call that
+would have emptied it.
+
+**Before it, version 0.3.1** (2026-11-25): 0.3.0 with an installer
 and a disc image for each architecture. The app itself is 0.3.0's but for
 one thing (`InstalledCopy`, below).
 

@@ -115,6 +115,41 @@ internal sealed class VaultManager
         Log.Info("vault: locked");
     }
 
+    /// <summary>
+    /// A stored secret that is going to be put on screen; null when nothing
+    /// is stored under <paramref name="id"/>. Using a secret takes one owner
+    /// check per launch, which opens the vault and leaves it open. Reading
+    /// one out takes one every time, also while the vault is open: whoever
+    /// sits down at an unattended PC could otherwise read every password,
+    /// where before they could only connect with them.
+    /// <paramref name="what"/> finishes the sentence Windows shows ("Confirm
+    /// it's you to show …"). With "Confirm It's You Before Unlocking"
+    /// switched off there is nothing to ask here either.
+    ///
+    /// This is the only way a stored secret reaches a view.
+    /// </summary>
+    public async Task<Secret?> SecretToShowAsync(string id, string what)
+    {
+        var wasOpen = Vault.IsUnlocked();
+        var vault = await UnlockedVaultAsync();
+        if (AsksBeforeShowing(wasOpen, RequiresAuthentication))
+        {
+            await OwnerCheck.VerifyAsync($"Confirm it's you to show {what}.");
+        }
+        if (!vault.HasSecret(id)) return null;
+        // Which one, never what it is.
+        Log.Info($"vault: put on screen: {what}");
+        return vault.GetSecret(id);
+    }
+
+    /// <summary>
+    /// Whether showing a secret asks for the owner on top of what opening the
+    /// vault asked. A vault that had to be opened just now has asked the same
+    /// question already, and is not asked twice.
+    /// </summary>
+    internal static bool AsksBeforeShowing(bool vaultWasOpen, bool requiresAuthentication) =>
+        vaultWasOpen && requiresAuthentication;
+
     private async Task UnlockAsync()
     {
         if (RequiresAuthentication)

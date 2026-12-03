@@ -100,9 +100,21 @@ internal sealed class ProviderEditor : EditorWindow
         form.Row("Use", picker, nameof(RoleCredentialDraft.IsExisting));
         form.Row("Username", FormBuilder.Text(nameof(RoleCredentialDraft.Username), @"DOMAIN\user or user@domain", automationId: prefix + "Username"),
                  nameof(RoleCredentialDraft.IsSpecify));
-        form.Row("Password", FormBuilder.Secret(value => role.Password = value, prefix + "Password"),
+        form.Row("Password", new SecretField("Password", prefix + "Password", value => role.Password = value, StoredPassword(role)),
                  nameof(RoleCredentialDraft.IsSpecify));
         form.Note(null, nameof(RoleCredentialDraft.IsSpecify), textPath: nameof(RoleCredentialDraft.PasswordNote));
+    }
+
+    /// <summary>
+    /// How a role's password field gets at the password in the vault, for an
+    /// account that was typed into the provider before.
+    /// </summary>
+    private Func<Task<string?>>? StoredPassword(RoleCredentialDraft role)
+    {
+        if (!role.HasStored || draft.IsNew) return null;
+        var id = role.Role.ManagedId(draft.Id);
+        return async () =>
+            (await VaultManager.Shared.SecretToShowAsync(id, $"the password of the {draft.Name} {role.Role.AccountLabel()}"))?.Password;
     }
 
     private async void Save(bool syncNow)

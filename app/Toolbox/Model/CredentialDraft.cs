@@ -34,6 +34,9 @@ internal sealed class CredentialDraft : FormDraft
     private string opPath = "";
 
     public string Id { get; private set; } = "";
+
+    /// <summary>The credential's secret is in the vault as the editor opens.</summary>
+    public bool IsInVault { get; private set; }
     public bool HasPrivateKey { get; private set; }
     public IReadOnlyList<string> Tags { get; private set; } = [];
     public string? Source { get; private set; }
@@ -53,6 +56,7 @@ internal sealed class CredentialDraft : FormDraft
         {
             case CredentialKind.Vault:
                 kind = CredentialKindChoice.Vault;
+                IsInVault = true;
                 break;
             case CredentialKind.OnePassword item:
                 kind = CredentialKindChoice.OnePassword;
@@ -88,9 +92,12 @@ internal sealed class CredentialDraft : FormDraft
     public bool IsOnePassword => kind == CredentialKindChoice.OnePassword;
     public bool IsPrompt => kind == CredentialKindChoice.Prompt;
     public bool IsGenerated => Source is not null;
-    public string VaultNote => IsNew
-        ? "Encrypted in the local vault. Opening the vault asks Windows to confirm it's you."
-        : "Leave a field blank to keep what is stored.";
+    public string VaultNote => IsInVault
+        ? "Leave a field blank to keep what is stored. The eye shows a stored password or passphrase, and has " +
+          "Windows confirm it's you first; a stored private key is not shown."
+        : IsNew
+            ? "Encrypted in the local vault. Opening the vault asks Windows to confirm it's you."
+            : "Leave a field blank to keep what is stored.";
 
     public string? ValidationError
     {

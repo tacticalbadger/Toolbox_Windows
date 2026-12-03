@@ -49,6 +49,10 @@
                     <MenuItem x:Name="RdpClipboardItem" Header="Share _Clipboard" IsCheckable="True" Click="OnToggleRdpClipboard"
                               AutomationProperties.AutomationId="RdpShareClipboard"
                               ToolTip="Copy and paste text and files between this PC and remote desktops. Only the remote desktop you are working in is told what the clipboard holds. Applies when connecting." />
+                    <Separator />
+                    <MenuItem Header="Show Clipboard _Log" Click="OnShowClipboardLog"
+                              AutomationProperties.AutomationId="RdpClipboardLog"
+                              ToolTip="What was offered, taken and refused between this PC's clipboard and remote desktops, with times. Never what was copied." />
                 </MenuItem>
                 <Separator />
                 <MenuItem Header="Make Text _Bigger" InputGestureText="Ctrl+=" Click="OnTextBigger" />

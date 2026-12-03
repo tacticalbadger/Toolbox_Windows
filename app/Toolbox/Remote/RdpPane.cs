@@ -48,7 +48,15 @@ internal sealed class RdpPane : Grid, IPaneContent
 
     // Clipboard sharing in manual mode: see CheckClipboard.
     private RdpClipboard? clipboard;
-    private bool hadKeyboard;
+    private readonly ClipboardSharing sharing;
+
+    // The number this session's lines carry in the clipboard's log, and
+    // whether the log has been told the session is over.
+    private int logSession;
+    private bool tracedEnd;
+
+    // Time that only goes forward, for trying a refused offer again.
+    private static readonly System.Diagnostics.Stopwatch Uptime = System.Diagnostics.Stopwatch.StartNew();
 
     // Whether the control is shrinking the picture to fit (see LayoutDesktop).
     private bool shrinking;
@@ -72,6 +80,11 @@ internal sealed class RdpPane : Grid, IPaneContent
         title = connection.Name;
         Background = Brushes.Black;
         AutomationProperties.SetAutomationId(this, "RdpPane");
+        sharing = new ClipboardSharing(
+            Trace,
+            message => Log.Info($"rdp: {message} ({Connection.Name})"),
+            message => Log.Warn($"rdp: clipboard sharing failed ({Connection.Name}): {message}"),
+            () => Uptime.Elapsed);
 
         // The control is a native window: nothing of WPF can be drawn over it,
         // so it is only shown while a session is up and the status text is
@@ -194,10 +207,19 @@ internal sealed class RdpPane : Grid, IPaneContent
             // Off: no Direct3D device; the control decodes and draws in software.
             if (!fastGraphics) SetExtended("EnableHardwareMode", false);
 
+            // The clipboard's log knows a session by a number, never by its host.
+            logSession = ClipboardLog.Shared.NewSession();
+            tracedEnd = false;
+            Trace("session: connecting; clipboard sharing " +
+                  (!sharesClipboard ? "is off (View > Remote Desktop > Share Clipboard)"
+                   : manualClipboard ? "is on: this PC's clipboard is offered while the pane has the keyboard"
+                   : "is on, and left to the Remote Desktop control: this Windows has no way to offer it to one session only"));
+
             Log.Info($"rdp: connecting to {Connection.Host}:{Connection.Port} ({Connection.Name}); " +
                      $"desktop {wanted.Width}x{wanted.Height} at {wanted.Scale}%, " +
                      $"graphics {(fastGraphics ? "hardware" : "software")}, " +
-                     $"clipboard {(!sharesClipboard ? "off" : manualClipboard ? "with the pane in use" : "always")}");
+                     $"clipboard {(!sharesClipboard ? "off" : manualClipboard ? "with the pane in use" : "always")}, " +
+                     $"clipboard log s{logSession}");
 
             // The control paints its waiting screen white whatever colours it
             // is given, so it stays out of sight (but keeps its place and
@@ -246,6 +268,7 @@ internal sealed class RdpPane : Grid, IPaneContent
         SetLive(false);
         clipboard?.Dispose();
         clipboard = null;
+        TraceEnd("session: closed from here");
         try
         {
             if (control is not null && (short)control.Connected != 0)
@@ -497,42 +520,18 @@ internal sealed class RdpPane : Grid, IPaneContent
     }
 
     /// <summary>
-    /// Shares the clipboard with this session, in manual mode. The remote
-    /// desktop is told what this PC's clipboard holds only while this pane
-    /// has the keyboard, so a session in the background learns nothing; the
-    /// control takes an offer back by itself as soon as the clipboard holds
-    /// something else. What was copied on the remote side reaches this PC's
-    /// clipboard while the pane has the keyboard, or just as it gives it up.
-    /// This pane never sees clipboard contents, only whether there is
-    /// something new on either side.
+    /// Shares the clipboard with this session, in manual mode: what is
+    /// offered and taken, and when, is <see cref="ClipboardSharing"/>'s to
+    /// say. This pane never sees clipboard contents, only whether there is
+    /// something new on either side, and what sort of thing this PC's
+    /// clipboard holds.
     /// </summary>
     private void CheckClipboard()
     {
         if (!isLive || terminated || clipboard is null) return;
-        var has = HasKeyboard();
-        var had = hadKeyboard;
-        hadKeyboard = has;
-        // Switched off while connected: nothing new goes either way.
-        if (!AppSettings.Shared.RdpShareClipboard) return;
         try
         {
-            if (has)
-            {
-                if (clipboard.HasLocalChanges)
-                {
-                    clipboard.OfferLocal();
-                    Log.Info($"rdp: clipboard offered ({Connection.Name})");
-                }
-                else if (clipboard.HasRemoteChanges)
-                {
-                    TakeRemoteClipboard();
-                }
-            }
-            else if (had && !clipboard.HasLocalChanges && clipboard.HasRemoteChanges)
-            {
-                // Copied in the session a moment before leaving it.
-                TakeRemoteClipboard();
-            }
+            sharing.Check(clipboard, HasKeyboard(), AppSettings.Shared.RdpShareClipboard, LocalClipboard.Change, LocalClipboard.Kinds);
         }
         catch (Exception e)
         {
@@ -541,10 +540,19 @@ internal sealed class RdpPane : Grid, IPaneContent
         }
     }
 
-    private void TakeRemoteClipboard()
+    /// <summary>A line of this session in the clipboard's log: fixed words and counts, nothing that was copied.</summary>
+    private void Trace(string line)
     {
-        clipboard?.TakeRemote();
-        Log.Info($"rdp: clipboard taken from the remote desktop ({Connection.Name})");
+        if (logSession > 0) ClipboardLog.Shared.Write(logSession, line);
+    }
+
+    /// <summary>The session is over, said once however it ended.</summary>
+    private void TraceEnd(string line)
+    {
+        if (logSession == 0 || tracedEnd) return;
+        tracedEnd = true;
+        Trace(line);
+        sharing.Reset();
     }
 
     // ----- Events from the control (UI thread) -----
@@ -554,6 +562,8 @@ internal sealed class RdpPane : Grid, IPaneContent
         Log.Info($"rdp: connected ({Connection.Name})");
         lastError = null;
         if (terminated) return;
+        // Connected again by the control itself: this is not the end that was written down.
+        tracedEnd = false;
         host.Visibility = Visibility.Visible;
         SetStatus("");
         SetLive(true);
@@ -561,9 +571,23 @@ internal sealed class RdpPane : Grid, IPaneContent
         {
             clipboard?.Dispose();
             clipboard = RdpClipboard.From(ocx);
-            hadKeyboard = false;
-            if (clipboard is null) Log.Warn($"rdp: the control gave no clipboard; nothing is shared with this session ({Connection.Name})");
-            else clipboardTimer.Start();
+            sharing.Reset();
+            if (clipboard is null)
+            {
+                Log.Warn($"rdp: the control gave no clipboard; nothing is shared with this session ({Connection.Name})");
+                Trace("session: connected; the Remote Desktop control gave no clipboard, so nothing is shared with this session");
+            }
+            else
+            {
+                Trace("session: connected; the Remote Desktop control's clipboard is open");
+                clipboardTimer.Start();
+            }
+        }
+        else
+        {
+            Trace(sharesClipboard
+                ? "session: connected; the Remote Desktop control shares the clipboard by itself"
+                : "session: connected; no clipboard is shared with it");
         }
         LayoutDesktop();
         SyncSize();
@@ -635,6 +659,8 @@ internal sealed class RdpPane : Grid, IPaneContent
         clipboardTimer.Stop();
         clipboard?.Dispose();
         clipboard = null;
+        // A number is all the log gets of why: the words come from the host.
+        TraceEnd($"session: ended (reason {reason}, extended {extended})");
         host.Visibility = Visibility.Collapsed;
         if (terminated || closing) return;
 

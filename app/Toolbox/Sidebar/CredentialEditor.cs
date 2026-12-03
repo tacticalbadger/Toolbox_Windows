@@ -36,9 +36,14 @@ internal sealed class CredentialEditor : EditorWindow
         form.Row("Kept", kept);
 
         // Vault
-        form.Row("Password", FormBuilder.Secret(value => draft.Password = value, "Password"), nameof(CredentialDraft.IsVault));
+        form.Row("Password",
+                 new SecretField("Password", "Password", value => draft.Password = value, Stored(secret => secret.Password, "password")),
+                 nameof(CredentialDraft.IsVault));
         form.Wide(PrivateKeyField(), nameof(CredentialDraft.IsVault));
-        form.Row("Key passphrase", FormBuilder.Secret(value => draft.Passphrase = value, "Passphrase"), nameof(CredentialDraft.IsVault));
+        form.Row("Key passphrase",
+                 new SecretField("Key passphrase", "Passphrase", value => draft.Passphrase = value,
+                                 Stored(secret => secret.Passphrase, "key passphrase")),
+                 nameof(CredentialDraft.IsVault));
         form.Note(null, nameof(CredentialDraft.IsVault), textPath: nameof(CredentialDraft.VaultNote));
 
         // 1Password
@@ -58,6 +63,21 @@ internal sealed class CredentialEditor : EditorWindow
     }
 
     public Credential? Saved { get; private set; }
+
+    /// <summary>
+    /// How a field gets at its part of the secret in the vault, for a
+    /// credential that has one there. The private key has no such way.
+    /// </summary>
+    private Func<Task<string?>>? Stored(Func<Secret, string?> part, string called)
+    {
+        if (!draft.IsInVault) return null;
+        var id = draft.Id;
+        return async () =>
+        {
+            var secret = await VaultManager.Shared.SecretToShowAsync(id, $"the {called} of “{draft.Name}”");
+            return secret is null ? null : part(secret);
+        };
+    }
 
     private FrameworkElement PrivateKeyField()
     {

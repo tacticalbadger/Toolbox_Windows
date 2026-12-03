@@ -795,3 +795,151 @@ emulation): the refusal, the install compared with the package, what
 Windows was told, a self-update of the installed copy from the signed
 feed, the uninstaller refusing while the app runs, and the uninstall
 leaving only a file of the user's own.
+
+## Addendum — 2026-12-03: Toolbox 0.4.0 (showing stored passwords; the clipboard's log)
+
+The Mac app's 0.5.1 and 0.6.0, as far as they have anything to build on
+Windows. The Mac's own addenda for those versions are in its repository;
+what follows is what is true here.
+
+### Showing a stored password
+
+A password the user typed into Toolbox can now be read back in the editor
+it was typed into: a vault credential's password and key passphrase, the
+password of a connection with its own username and password (any type),
+and the password of an account typed into an Active Directory provider. A
+stored private key is still never shown, and a credential kept in
+1Password has no secret in Toolbox to show.
+
+*Before:* the vault is opened once per launch (Windows Hello or the
+account password) and stays open. Someone at an unattended, unlocked PC
+with Toolbox running could connect to every host, and could not read a
+single password: no path in the app led from the vault to the screen.
+
+*Now there is one, behind its own question.* `VaultManager.SecretToShowAsync`
+is the only way a stored secret reaches a field. It runs the owner check
+(`OwnerCheck.VerifyAsync`, the same check as for the vault) every time it
+is called, also while the vault is open. When the vault is still locked,
+opening it is that question, and it is not asked twice. Windows' dialog
+names what is about to be shown. Cancelling leaves the field as it was.
+
+- Until the question is answered the field holds nothing: the dots are a
+  placeholder, always eight, and say nothing about the length.
+- The secret is in the field only while it is on show. Hiding it takes it
+  out again (the field goes back to "blank keeps what is stored"), so
+  showing it once more asks once more. Closing the editor discards it.
+  Like every secret the app handles, it is an ordinary string in memory
+  until then and is not wiped. The box that is out of sight is emptied
+  when the other takes its place, so a secret on show is in one text box
+  and one that was hidden again is in none.
+- Saving while a stored password is on show writes the same password
+  back. Nothing else about saving changed.
+- With Vault ▸ Confirm It's You Before Unlocking switched off, showing a
+  password asks nothing, as opening the vault asks nothing. That switch
+  already meant "whoever is at this PC may use the vault"; it now also
+  means they may read it. Its menu title does not say so; the README does.
+- What is on show is on the screen: a screen recording, a shared screen or
+  someone looking on sees it, it can be copied out of the field like any
+  text, and a program that reads other programs' windows through UI
+  Automation can read it (the end-to-end checks do). A password box gives
+  such a program nothing; a text box gives it the text.
+- The app's log gains one line for each showing: which secret ("the
+  password of “web01”"), never what it is.
+
+The testing aid for this (`--demo-secrets`) does nothing in a run against
+the user's own store. There is no aid that shows a secret: the checks
+press the eye.
+
+*Seen (2026-12-03, on the dev PC, against the fixture):* in all three
+editors, with the requirement off as every unattended run has it, the eye
+showed what was stored and hid it again. **And with the requirement
+switched on while the vault was open, the eye brought up the Windows
+Security dialog before anything was shown**: both fields were still dots
+while it was up. That is the part the Mac's review could only read in its
+code. Nobody answered the dialog: a session cannot (see below), so that a
+right answer shows the password, and a wrong one does not, rest on the
+vault's own check, which is the same call.
+
+*Found on the way:* the Windows Security dialog cannot be dismissed by a
+program running as the user. Automation sees nothing inside it, keys
+typed into it are ignored, a close message is ignored, and its process
+cannot be ended. That is as it should be for a dialog that takes a
+password, and it means the owner check cannot be answered or cancelled by
+anything but a person.
+
+### The clipboard's log
+
+`%LOCALAPPDATA%\Toolbox\logs\remote-desktop-clipboard.log` records what
+happens between this PC's clipboard and remote desktops, with the time of
+each step, so that a paste that did not arrive can be explained
+afterwards. It is always on. It is in the user's profile, readable as the
+rest of it is; it is replaced by a fresh one past half a megabyte (one
+previous file is kept), and is shown by View ▸ Remote Desktop ▸ Show
+Clipboard Log, which opens File Explorer on it.
+
+*What a line can hold:* fixed words; the number of a session (a counter
+that starts over at every launch, not a host); Windows' count of changes
+to the clipboard; what sort of thing this PC's clipboard holds, in one of
+a few fixed words ("text", "files", "a picture", "nothing", or "something
+that is neither"), read from the list of formats without opening the
+clipboard; whether the pane had the keyboard; how often the Remote
+Desktop control refused in a row, and the code of its refusal as a
+number; and the two numbers a session ended with.
+
+*What it never holds:* text from either clipboard, the length of any
+text, the name or size of a file, the name or address of a host, a
+username, the name of a clipboard format, or the control's words for a
+failure (those may be anything, and may name a host; they go to the
+app's own log, as before, and not into this one). The lines are written
+in one place (`ClipboardSharing` and four lines in `RdpPane`); one test
+compares them word for word for a whole exchange, with a refusal whose
+words name a host and a file, and checks that neither appears.
+
+*What the Windows app cannot log, which the Mac's does:* what the remote
+desktop asked for and what was handed over. The Remote Desktop control
+does that itself, and tells nobody. The log says what the app decided
+(offered or not, and why not), what the control answered, and that
+something was copied on the remote side.
+
+*What is new on disk:* a record of when the clipboard was used in remote
+desktop sessions and in which direction. There was none before. The app's
+own log has carried "clipboard offered" lines with the connection's name
+since 0.2.1; this one has no names.
+
+### Offers the control refuses
+
+The control may refuse to offer this PC's clipboard, or to hand over the
+remote's. Until now the pane asked again five times a second for as long
+as there was something to offer, and wrote a warning each time. It now
+asks again after 1, 2, 4, 8 and 16 seconds and every 30 seconds after
+that; a new copy on this PC is offered at once. This repeats what was
+already tried and says nothing new to a host: what a host can ask for and
+gets is unchanged (the 2026-11-20 addendum). No refusal has ever been
+seen from the control; the rule comes from the Mac's, where a host's
+refusal is the app's own to handle.
+
+### The remote pointer, and the keys
+
+Nothing changed in the app. Microsoft's control has always turned the
+host's pointer shapes into the cursor and sent Ctrl+C and Ctrl+V as what
+they are; the Mac's 0.5.1 and 0.6.0 built both. Checked against the Mac's
+test server for the first time (it gained a scripted pointer and a log of
+keys): the cursor over the pane was the host's two arrows, the arrow, and
+no cursor, where the server sends each, and Ctrl+V arrived as Control and
+V. The control also lets go of every modifier key on the host when the
+pane is given the keyboard. What a host can do with the pointer is what
+the Mac's addendum of 2026-12-02 says: hide it or show a misleading one,
+over its own pane only. The control's limits on a pointer's size are
+Microsoft's and were not looked at.
+
+### The end-to-end tools
+
+`make-rdp-server.ps1` now fetches the test server's two source files at
+the Mac's 0.6.0 commit, each checked against a new SHA-256 digest, with
+the same pinned IronRDP revision and lock file. `ui.ps1` gained `cursor`,
+which moves the real pointer and reads which cursor Windows shows; it
+presses nothing.
+
+Not verified: any of this against a real Windows host; the owner check
+answered before a password is shown (seen asked, not seen answered);
+Windows Hello in place of the password dialog (not set up on the dev PC).

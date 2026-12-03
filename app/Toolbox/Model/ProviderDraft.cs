@@ -107,7 +107,8 @@ internal sealed class RoleCredentialDraft : FormDraft
     public bool IsExisting => mode == RoleMode.Existing;
     public bool IsSpecify => mode == RoleMode.Specify;
     public string PasswordNote => HasStored
-        ? "Leave the password blank to keep the stored one. Kept encrypted in the vault as a credential inside this provider's folder."
+        ? "Leave the password blank to keep the stored one. The eye shows it, and has Windows confirm it's you first. " +
+          "Kept encrypted in the vault as a credential inside this provider's folder."
         : "Kept encrypted in the vault as a credential inside this provider's folder.";
 }
 

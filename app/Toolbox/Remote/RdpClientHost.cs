@@ -111,7 +111,7 @@ internal interface IRdpExtendedSettings
 /// changes once published.
 /// </para>
 /// </summary>
-internal sealed unsafe class RdpClipboard : IDisposable
+internal sealed unsafe class RdpClipboard : IClipboardChannel, IDisposable
 {
     // IMsRdpClientNonScriptable7, and where its Clipboard property sits in its table.
     private static readonly Guid NonScriptable7 = new("71B4A60A-FE21-46D8-A39B-8E32BA0C5ECC");

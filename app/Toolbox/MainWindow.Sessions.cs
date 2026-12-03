@@ -394,6 +394,12 @@ internal partial class MainWindow
             _ = DemoProviderAccountAsync(provider);
         }
 
+        // Put a password of each kind a user can type in into the vault, and
+        // open the editor named on it: "connection", "credential" or
+        // "provider". The eye in that editor is then pressed by whoever
+        // drives the run.
+        if (App.Value("--demo-secrets") is { } secretsEditor) After(0.3, () => _ = DemoSecretsAsync(secretsEditor));
+
         // Unlock the vault right away and log how it went.
         if (App.HasFlag("--unlock-vault")) _ = DemoUnlockAsync();
     }
@@ -444,6 +450,55 @@ internal partial class MainWindow
         catch (Exception e)
         {
             Log.Warn($"provider-rename: refused: {Errors.Describe(e)}");
+        }
+    }
+
+    /// <summary>
+    /// For a run against a test store only: it writes to the store and the
+    /// vault. Stores a connection with its own password, a vault credential
+    /// with a password and a key passphrase, and a password for the first
+    /// Active Directory provider's bind account, then opens one editor.
+    /// </summary>
+    private async Task DemoSecretsAsync(string editor)
+    {
+        if (AppPaths.UsesDefaultStore)
+        {
+            Log.Warn("--demo-secrets: ignored, this is not a run against a test store");
+            return;
+        }
+        try
+        {
+            var connection = await model.SaveAsync(
+                new Connection(
+                    Id: "stored-local", Name: "Stored password (fixture)", Kind: ConnectionKind.Rdp, Host: "127.0.0.1", Port: 3390,
+                    Username: "demo", Auth: new AuthKind.StoredPassword(), Folder: null, Tags: [], Source: null),
+                "fixture-password");
+            var credential = await model.SaveCredentialAsync(
+                new Credential(
+                    Id: "vault-fixture", Name: "Vault login (fixture)", Username: @"CORP\jdoe", Kind: new CredentialKind.Vault(),
+                    Folder: null, HasPrivateKey: false, Tags: [], Source: null),
+                new Secret("fixture-password", null, "fixture-passphrase"));
+            var provider = model.Providers.FirstOrDefault(p => p.Kind is ProviderKind.ActiveDirectory);
+            if (provider is not null)
+            {
+                var draft = new ProviderDraft(provider, model);
+                draft.Bind.Mode = RoleMode.Specify;
+                draft.Bind.Username = @"CORP\svc-toolbox";
+                draft.Bind.Password = "fixture-bind-password";
+                provider = await model.SaveProviderAsync(draft);
+            }
+            Log.Info($"demo-secrets: stored for {connection.Id}, {credential.Id} and {provider?.Id ?? "no provider"}");
+            switch (editor)
+            {
+                case "connection": EditConnection(connection, null); break;
+                case "credential": EditCredential(credential, null); break;
+                case "provider" when provider is not null: EditProvider(provider, null); break;
+                default: Log.Warn($"--demo-secrets: no editor called {editor}"); break;
+            }
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"demo-secrets: failed: {Errors.Describe(e)}");
         }
     }
 

@@ -206,15 +206,25 @@ the app.
   decoded by the graphics card). The desktop follows the pane's size in
   real pixels and is shown pixel for pixel. While a window edge or a
   divider is dragged the picture is kept (shrunk to fit when the pane gets
-  smaller) and the host is asked for the new size when you let go.
+  smaller) and the host is asked for the new size when you let go. The
+  cursor takes the shape the remote desktop gives its pointer (two arrows
+  at the edge of a window, a bar over text), and Ctrl+C, Ctrl+V and the
+  rest reach it as the keys they are: both are the control's own doing.
 - The clipboard is shared with remote desktops: text and files, in both
   directions. This PC's clipboard is offered to a remote desktop only
   while its pane is the one you are working in; `docs/SECURITY-REVIEW.md`
-  says exactly what a host can and cannot get at.
+  says exactly what a host can and cannot get at. An offer the Remote
+  Desktop control refuses is made again after 1, 2, 4, 8 and 16 seconds
+  and every half minute after that; a new copy is offered at once.
 - View ▸ Remote Desktop has two switches for every RDP connection, both
   applied when a session connects: Fast Graphics (off decodes and draws
   in software, for a PC whose picture comes out garbled or black) and
-  Share Clipboard.
+  Share Clipboard. Show Clipboard Log, in the same menu, opens File
+  Explorer on the record the app keeps of clipboard sharing: what was
+  offered, taken and refused, and whether the pane had the keyboard, with
+  times, in `%LOCALAPPDATA%\Toolbox\logs\remote-desktop-clipboard.log`.
+  It is for finding out why a paste did not arrive, and holds nothing of
+  what was copied: no text, no file name, no size, no host name.
 - File Transfer connections over SFTP, FTP over TLS (explicit FTPS) or
   plain FTP: navigate, upload, download with progress, new folder, rename,
   delete. An FTPS server with an untrusted certificate asks first; plain
@@ -234,6 +244,14 @@ the app.
   use its folder's
   credential (right-click a folder ▸ Set Credential…; nearest folder wins;
   such folders show a key badge).
+- A password you typed in can be looked at again. In the editors a stored
+  password is a row of dots with an eye beside it: of a vault credential
+  (and its key passphrase), of a connection with its own username and
+  password, whatever its type, and of an account typed into an Active
+  Directory provider. The eye shows it, and Windows confirms it is you
+  first, every time, also when the vault is already open; hiding it puts
+  it away again. A stored private key is not shown, and a credential kept
+  in 1Password has nothing here to show.
 - Providers: 1Password items become credentials through the `op` CLI;
   Active Directory computers become connections (Windows → RDP, macOS →
   VNC, Linux → SSH, OUs as folders). Each AD account (bind, domain
@@ -250,7 +268,8 @@ the app.
   account (DPAPI). Before the vault unlocks, Windows confirms it is you:
   Windows Hello, or your account password where Hello is not set up.
   Vault ▸ Confirm It's You Before Unlocking turns that off (after one
-  last confirmation).
+  last confirmation); with it off, showing a stored password asks nothing
+  either.
 
 ### Keyboard
 
@@ -304,7 +323,10 @@ which asks for a desktop with a quarter of the pixels and magnifies it.
 Microsoft's control cannot magnify a picture dependably (its zoom leaves
 graphics-pipeline output unscaled and takes the app down when it is set
 at the wrong moment), so Windows always asks for the pane's full pixel
-size. `CLAUDE.md` has the details and the order.
+size. From its 0.6.0, the switch for ⌘C, ⌘X, ⌘V, ⌘A and ⌘Z has no
+counterpart, because nothing here needs turning into a Control shortcut:
+the keys are Control shortcuts already. `CLAUDE.md` has the details and
+the order.
 
 ## Trying it without real hosts
 
@@ -317,7 +339,7 @@ tools\e2e\make-rdp-server.ps1                        # once: builds the RDP test
 tools\e2e\servers.ps1 start                          # SSH+SFTP :2222, FTP :2121, FTPS :2122, RDP :3390 and :3391 (demo / secret)
 tools\e2e\launch.ps1 --connect echo --files ftp-local   # relaunch against the fixture, owner check off
 tools\e2e\capture.ps1                                # screenshot every Toolbox window into build\e2e\shots
-tools\e2e\ui.ps1 tree                                # drive the app: tree, invoke, click, drag, keys, text
+tools\e2e\ui.ps1 tree                                # drive the app: tree, invoke, click, drag, keys, text, cursor (which pointer Windows shows over something)
 tools\e2e\update-rehearsal.ps1                       # a whole self-update from a test feed, and the tampering it must refuse
 tools\e2e\servers.ps1 stop
 ```
@@ -333,8 +355,13 @@ cargo run --example ftp_server --features test-support -- --port 2121 [--tls]   
 The RDP test server on 3390 draws plain bitmaps and honours resize
 requests; the one on 3391 offers the graphics pipeline. Both ask for
 whatever the app announces on its clipboard and log its size, never its
-contents. Their certificates are self-signed, so the certificate warning
-comes first.
+contents, and name every key they see. Their certificates are
+self-signed, so the certificate warning comes first.
+`tools\e2e\servers.ps1 start -RdpArgs '--pointers'` gives the one on 3390
+a pointer that changes as a desktop's does (two arrows on the left, the
+arrow in the middle, none on the right) and has it ask for nothing from
+the clipboard; `tools\e2e\ui.ps1 cursor -Id RdpPane -X 10` then says
+which cursor Windows shows a tenth of the way across the pane.
 
 Launch arguments: `--connect <id>`, `--files <id>` and `--local-terminal`
 (all may repeat; the first session takes the empty workspace, every
@@ -349,6 +376,9 @@ logs what was found), `--edit-connection <id|new>`,
 `--set-folder-credential <path>`, `--demo-credential-search <text>`
 (credential pickers open with that search typed),
 `--demo-provider-account <provider-id>`,
+`--demo-secrets <connection|credential|provider>` (stores a password of
+each kind and opens that editor on it, to try the eye; only in a run
+against a store named in the environment),
 `--demo-provider-rename <provider-id> <name>`,
 `--demo-folder-rename <path> <new path>`, `--unlock-vault`,
 `--assume-keyboard` (treats remote desktop panes as the one in use when
@@ -367,9 +397,7 @@ against a store named in the environment. Environment overrides:
 
 `docs/SECURITY-REVIEW.md` records the review findings and residual risks,
 with an addendum per security-relevant change (most recently the review
-for 0.3.0: updates over the air and the key they depend on, local
-terminals as windows of another program, and the search addon in the
-terminal page).
+for 0.4.0: stored passwords that can be shown, and the clipboard's log).
 
 ## License
 

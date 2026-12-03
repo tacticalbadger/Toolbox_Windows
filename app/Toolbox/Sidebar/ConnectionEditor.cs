@@ -66,7 +66,8 @@ internal sealed class ConnectionEditor : EditorWindow
             form.Note("No credentials yet. Add one with File > New Credential.", nameof(ConnectionDraft.UsesCredential));
         }
 
-        form.Row("Password", FormBuilder.Secret(value => draft.Password = value, "Password"), nameof(ConnectionDraft.UsesStored));
+        form.Row("Password", new SecretField("Password", "Password", value => draft.Password = value, StoredPassword()),
+                 nameof(ConnectionDraft.UsesStored));
         form.Note(null, nameof(ConnectionDraft.UsesStored), textPath: nameof(ConnectionDraft.StoredPasswordNote));
 
         folderNote = form.Note("", nameof(ConnectionDraft.UsesFolder));
@@ -93,6 +94,17 @@ internal sealed class ConnectionEditor : EditorWindow
 
     /// <summary>The saved connection, once the dialog has closed with Save.</summary>
     public Connection? Saved { get; private set; }
+
+    /// <summary>
+    /// How the password field gets at the password in the vault, for a
+    /// connection that has one there.
+    /// </summary>
+    private Func<Task<string?>>? StoredPassword()
+    {
+        if (!draft.HasStoredPassword) return null;
+        var id = draft.Id;
+        return async () => (await VaultManager.Shared.SecretToShowAsync(id, $"the password of “{draft.Name}”"))?.Password;
+    }
 
     private FrameworkElement FamilyPicker()
     {
