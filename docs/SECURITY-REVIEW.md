@@ -1020,3 +1020,112 @@ Not verified: the icon on the Start menu entry and on a pinned taskbar
 button of an installed copy after it has updated itself (the shortcut in
 an open File Explorer window was; the installed copy on the dev PC is its
 user's and was not touched).
+
+## Addendum — 2026-12-04: Toolbox 0.5.0 (reconnecting a session; which ends keep a pane; a workspace as a window of its own)
+
+The Mac app's 0.6.1, brought over. A session can be connected again in
+its pane (the menu of the strip above it, Pane ▸ Reconnect, and a
+right-click anywhere in a pane whose session is over), sessions that end
+without the user's doing keep their pane, and a tab dragged out of the
+tab row is a window of its sessions only.
+
+### Reconnecting
+
+*Credentials are found again, not kept.* A reconnect goes through the
+resolver a first connect goes through (`MainWindow.Connect`, shared by
+opening and reconnecting), for the connection as it is saved at that
+moment: a vault credential is read from the vault, which asks what the
+vault asks (nothing while it is open), a 1Password item is fetched with
+`op`, and a connection that asks every time asks again. No pane holds a
+credential for the purpose. The change goes the other way:
+
+- An SSH terminal kept the password or key it had connected with until
+  its pane was closed. It now lets go of it when the session ends.
+- A remote desktop's password is handed to Microsoft's control and was
+  held there, in a pane whose session was over, until the pane was
+  closed. The control of a session that ended is now taken away at once
+  and destroyed a moment later (`RdpPane.RetireControl`); a reconnect
+  makes a new one. The pane itself never kept the password.
+- A file browser hands its credentials to the core and keeps none, as
+  before.
+
+*What Reconnect can reach.* On a host that has locked, a new connection
+signs in and lands on the desktop, where the lock screen would have asked
+for the password. That is the point of it, and it is what opening the
+connection from the sidebar already did: whoever is at the PC with the
+vault open can do either. The host's lock guards the host's own console
+and connections that come without credentials; it never guarded against
+the holder of the stored ones. With the vault's owner check on and the
+vault locked, a reconnect asks as a first connect does.
+
+*What a host can say.* A remote desktop that its host ends now stays on
+screen with the reason. The reason is never the host's own text: the host
+sends numbers, and what is shown is the sentence Microsoft's control has
+for them (`GetErrorDescription`), or a fixed sentence of the app's. The
+app's log gets the same sentence, on one line as every entry is; the
+clipboard's log gets the two numbers, as before. Whether a pane closes by
+itself is the host's to decide as it always was (it closes on the code
+for a sign-out, on an older host's "the user asked", and for an SSH shell
+that the host reports as ended); a host that keeps a pane open gains
+nothing by it.
+
+*The terminal before a new shell.* An SSH connection that goes away with
+the shell still running is now reported as lost and its pane kept, where
+it was taken for a logout and the tab closed. Before a reconnect the
+terminal is sent a fixed sequence that switches off what a program in the
+old session may have left on (the other screen, mouse reports, bracketed
+paste, a scroll region); nothing of the old session decides what is sent,
+and a test pins the sequence. A right-click in the terminal's page while
+the session is over is passed to the app as a bare message ("menu") and
+answered with the pane's own menu; the page is told only whether the
+session is over. The page stays as it was otherwise: no new input from
+the host reaches the app through it.
+
+### A workspace as a window of its own
+
+A tab dragged out of the row becomes a window that holds the same panes.
+That changes what is drawn around a session and nothing about the
+session: the panes are moved, not made again, and no session is
+reconnected for it. Three things follow that concern this review.
+
+- *Quitting still asks once, for everything.* The question before the
+  app closes, and the one before an update restarts it, count the
+  sessions of every workspace, the windows of their own included, and
+  closing the app's window closes those windows too. A window of its own
+  asks its own question when it is closed by itself.
+- *The clipboard goes to the session in use, as before.* A remote
+  desktop is offered this PC's clipboard only while its control has the
+  keyboard and its window is the active one; that test looks at the
+  window the pane is in, whichever it is.
+- *A click belongs to the window on top.* Workspace windows can lie over
+  the app's window. Which pane a click or a drop belongs to is decided by
+  the window that is on top at that point (`PaneContainer.IsOnTopAt`),
+  not by where a pane underneath happens to be: a connection dragged
+  from the sidebar opens in the pane it was let go over, and nowhere
+  else.
+
+### The test tools
+
+`servers.ps1 stop -Only <name>` and `start -Only <name>` end and start
+one test server; they find it among the test servers by the port on its
+command line (only processes started from this repository's folders, as
+before). The RDP test server is now built from the Mac repository's
+0.6.1 commit, each file checked against its SHA-256. `ui.ps1` brings the
+window an element is in to the front before a real click, which is a
+window of a test copy by the rule of 0.4.1. The unit tests set
+`TOOLBOX_LOG_PATH` for themselves, so that nothing a test logs lands in
+the log of a copy that is installed on the PC (until now the app's code
+under test wrote to that log).
+
+### Not verified
+
+Anything against a real host. Above all which numbers a Windows host
+makes the control report for which end of a session (a lock where the
+host disconnects on lock, its idle limit, another logon taking the
+session, Disconnect from the Start menu, a sign-out), and so which ends
+leave the pane and which close it: the rule was run against IronRDP's
+test server only, which ends a session by naming its reason and closing
+the connection, and reaches the control as a broken connection with the
+host's reason beside it. That a reconnect to a locked host lands on the
+desktop. The owner check asked before a reconnect with the vault locked
+(the fixture has it off, and a session cannot answer it).

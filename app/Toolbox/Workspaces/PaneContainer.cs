@@ -47,9 +47,12 @@ internal sealed class PaneContainer : Panel, IDragTarget
         AddPane(id);
         Rebuild();
 
+        // Both come again when the workspace moves to a window of its own, or
+        // back among the tabs: the panes are then part of another window.
         Loaded += (_, _) =>
         {
             DragController.Register(this);
+            ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
             ComponentDispatcher.ThreadFilterMessage += OnThreadMessage;
         };
         Unloaded += (_, _) =>
@@ -323,6 +326,8 @@ internal sealed class PaneContainer : Panel, IDragTarget
     {
         if (message.message is not (WmLeftButtonDown or WmRightButtonDown or WmMiddleButtonDown)) return;
         if (!IsVisible || DragController.IsDragging) return;
+        // A click in another of the app's windows that lies over this one is not a click here.
+        if (!IsInThisWindow(message.hwnd)) return;
         var point = new Point(message.pt_x, message.pt_y);
         foreach (var (id, pane) in panes)
         {
@@ -342,10 +347,55 @@ internal sealed class PaneContainer : Panel, IDragTarget
                         element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
     }
 
+    // ----- Which of the app's windows a point belongs to -----
+    //
+    // Workspaces can be windows of their own, and those can lie over the
+    // app's window. A pane's place on screen alone does not say that the
+    // mouse is over it: the window on top at that point has to be the one
+    // the pane is in.
+
+    private const uint GaRoot = 2;
+    private const uint GwOwner = 4;
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint WindowFromPoint(NativePoint point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetAncestor(nint window, uint flags);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern nint GetWindow(nint window, uint command);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X;
+        public int Y;
+    }
+
+    /// <summary>
+    /// Whether a native window (a session's own, or the window itself) is
+    /// part of the window these panes are in. A window that window owns
+    /// counts too: the drop highlight is one.
+    /// </summary>
+    private bool IsInThisWindow(nint native)
+    {
+        if (native == 0 || Window.GetWindow(this) is not { } owner) return false;
+        var mine = new WindowInteropHelper(owner).Handle;
+        if (mine == 0) return false;
+        var root = GetAncestor(native, GaRoot);
+        return root == mine || (root != 0 && GetWindow(root, GwOwner) == mine);
+    }
+
+    /// <summary>Whether the window on top at this place on the screen is the one these panes are in.</summary>
+    private bool IsOnTopAt(Point screen) =>
+        IsInThisWindow(WindowFromPoint(new NativePoint { X = (int)Math.Round(screen.X), Y = (int)Math.Round(screen.Y) }));
+
     // ----- Drops -----
 
     private (PaneView Pane, DropZone Zone, Rect Screen)? Hit(Point screen)
     {
+        if (!IsOnTopAt(screen)) return null;
         foreach (var pane in panes.Values)
         {
             var rect = ScreenRect(pane);

@@ -10,17 +10,28 @@
                                               graphics, honours resize requests
       RDP, graphics pipeline  127.0.0.1:3391  the same, offering H.264
 
-        tools\e2e\servers.ps1 start [-Dir <fixture>] [-ExitAfter <secs>] [-RdpArgs '<options>']
-        tools\e2e\servers.ps1 stop
+        tools\e2e\servers.ps1 start [-Dir <fixture>] [-ExitAfter <secs>] [-RdpArgs '<options>'] [-Only <name>]
+        tools\e2e\servers.ps1 stop [-Only <name>]
         tools\e2e\servers.ps1 status
 
     -ExitAfter makes shells log out on their own (automatic pane close).
+
+    -Only names one server (ssh, ftp, ftps, rdp, rdp-gfx): stop ends that
+    one and leaves the others running, and start starts it again without
+    touching them. Stopping the SSH server under a session is how a lost
+    connection is played: the pane stays, saying so, to be reconnected once
+    the server is back.
 
     The RDP servers start only when tools\e2e\make-rdp-server.ps1 has built
     them. Both paste whatever the app announces on its clipboard and log its
     size, never its contents (rdp_server.log, rdp_gfx_server.log). -RdpArgs
     replaces the options of the one on 3390, for example
-    '--copy-text hello' to have it copy that text on its side instead.
+    '--copy-text hello' to have it copy that text on its side instead,
+    '--end-after 10' to have it end every session ten seconds after it
+    started the way a host does over its idle time limit (the pane stays,
+    to be reconnected), or '--sign-out-after 10' for a sign-out (the pane
+    closes). Without --paste among them it never asks for what the
+    clipboard holds.
 #>
 [CmdletBinding()]
 param(
@@ -29,7 +40,9 @@ param(
     [string]$Action,
     [string]$Dir,
     [int]$ExitAfter = 0,
-    [string]$RdpArgs = '--paste'
+    [string]$RdpArgs = '--paste',
+    [ValidateSet('', 'ssh', 'ftp', 'ftps', 'rdp', 'rdp-gfx')]
+    [string]$Only = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -73,8 +86,20 @@ function Get-TestServers {
     }
 }
 
+# The one test server that listens on a port: told apart from its
+# neighbours of the same program by the "--port <n>" it was started with.
+function Get-TestServerOn([int]$port) {
+    $ids = @(Get-TestServers | ForEach-Object { $_.Id })
+    if ($ids.Count -eq 0) { return @() }
+    $listening = @(Get-CimInstance Win32_Process -Filter "Name = 'echo_server.exe' OR Name = 'ftp_server.exe' OR Name = 'rdpsrv.exe'" |
+        Where-Object { ($ids -contains [int]$_.ProcessId) -and ($_.CommandLine -match "--port\s+$port(\s|$)") } |
+        ForEach-Object { [int]$_.ProcessId })
+    @(Get-TestServers | Where-Object { $listening -contains $_.Id })
+}
+
 function Stop-TestServers {
-    $running = @(Get-TestServers)
+    # Wrapped as a whole: an "if" used as a value hands back one process bare and none as nothing.
+    $running = @(if ($Only) { Get-TestServerOn $Ports[$Only] } else { Get-TestServers })
     if ($running.Count -gt 0) {
         $running | Stop-Process -Force
         $running | ForEach-Object { try { $_.WaitForExit(3000) | Out-Null } catch { } }
@@ -109,29 +134,33 @@ function Start-Server([string]$path, [string[]]$arguments, [string]$log) {
 switch ($Action) {
     'start' {
         if (-not (Test-Path (Join-Path $Dir 'host_key'))) { throw "no fixture at $Dir; run tools\e2e\make-fixture.ps1 first" }
+        if ($Only -and -not $Ports.Contains($Only)) { throw "the $Only server is not built (tools\e2e\make-rdp-server.ps1)" }
         Stop-TestServers
-        Write-Host '==> building the test servers'
-        Push-Location $Core
-        try {
-            cargo build -q --examples --features test-support
-            if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit code $LASTEXITCODE)" }
+        if (-not $Only) {
+            Write-Host '==> building the test servers'
+            Push-Location $Core
+            try {
+                cargo build -q --examples --features test-support
+                if ($LASTEXITCODE -ne 0) { throw "cargo build failed (exit code $LASTEXITCODE)" }
+            }
+            finally { Pop-Location }
         }
-        finally { Pop-Location }
 
         $echoArgs = @('--key', (Join-Path $Dir 'host_key'), '--port', '2222')
         if ($ExitAfter -gt 0) { $echoArgs += @('--exit-after', "$ExitAfter") }
         $ftpRoot = Join-Path $Dir 'ftp-root'
-        Start-Server (Join-Path $Bin 'echo_server.exe') $echoArgs 'echo_server' | Out-Null
-        Start-Server (Join-Path $Bin 'ftp_server.exe') @('--port', '2121', '--root', $ftpRoot) 'ftp_server' | Out-Null
-        Start-Server (Join-Path $Bin 'ftp_server.exe') @('--port', '2122', '--root', $ftpRoot, '--tls') 'ftps_server' | Out-Null
+        $wants = { param($name) (-not $Only) -or ($Only -eq $name) }
+        if (& $wants 'ssh') { Start-Server (Join-Path $Bin 'echo_server.exe') $echoArgs 'echo_server' | Out-Null }
+        if (& $wants 'ftp') { Start-Server (Join-Path $Bin 'ftp_server.exe') @('--port', '2121', '--root', $ftpRoot) 'ftp_server' | Out-Null }
+        if (& $wants 'ftps') { Start-Server (Join-Path $Bin 'ftp_server.exe') @('--port', '2122', '--root', $ftpRoot, '--tls') 'ftps_server' | Out-Null }
         if ($HasRdp) {
             $rdp = Join-Path $RdpBin 'rdpsrv.exe'
             $plain = @('--port', '3390') + @($RdpArgs -split '\s+' | Where-Object { $_ })
-            Start-Server $rdp $plain 'rdp_server' | Out-Null
-            Start-Server $rdp @('--port', '3391', '--graphics-pipeline', '--paste') 'rdp_gfx_server' | Out-Null
+            if (& $wants 'rdp') { Start-Server $rdp $plain 'rdp_server' | Out-Null }
+            if (& $wants 'rdp-gfx') { Start-Server $rdp @('--port', '3391', '--graphics-pipeline', '--paste') 'rdp_gfx_server' | Out-Null }
         }
 
-        $wanted = @($Ports.Values)
+        $wanted = @(if ($Only) { $Ports[$Only] } else { $Ports.Values })
         for ($i = 0; $i -lt 60; $i++) {
             if (@($wanted | Where-Object { -not (Test-Port $_) }).Count -eq 0) { break }
             Start-Sleep -Milliseconds 500
@@ -139,8 +168,9 @@ switch ($Action) {
         Show-Status
     }
     'stop' {
+        if ($Only -and -not $Ports.Contains($Only)) { throw "there is no $Only server here" }
         Stop-TestServers
-        Write-Host 'test servers stopped'
+        if ($Only) { Write-Host "the $Only test server is stopped" } else { Write-Host 'test servers stopped' }
     }
     'status' {
         Show-Status

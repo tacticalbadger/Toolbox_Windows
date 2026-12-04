@@ -175,6 +175,10 @@ internal sealed class DropHighlight
     /// <summary>Shows the highlight over <paramref name="screen"/> (device pixels).</summary>
     public void Show(Rect screen, Window owner)
     {
+        // The panes this highlight belongs to can move to another window (a
+        // workspace taken out of the tab row, or put back): a highlight made
+        // for the old one would stay behind the new one.
+        if (window is not null && !ReferenceEquals(window.Owner, owner)) Close();
         if (window is null)
         {
             var accent = (owner.TryFindResource("AccentFillColorDefaultBrush") as SolidColorBrush)?.Color

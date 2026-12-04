@@ -27,9 +27,15 @@ internal partial class MainWindow
     /// Right or Down and open into the empty pane, drop a connection on a
     /// pane's edge, or move a pane to another workspace. (The owner asked for
     /// this on the Mac, 2026-11-24. Do not bring back automatic splits.)
+    ///
+    /// Always among the tabs of this window: a workspace that is a window of
+    /// its own is its sessions, not where sessions collect. One opened while
+    /// such a window is in front (its shortcuts work there) goes here, and
+    /// this window comes forward to show it.
     /// </summary>
     private (Workspace Workspace, PaneView Pane) PlaceForNewSession()
     {
+        ComeForward();
         if (current.Panes.EmptyPane is { } empty) return (current, empty);
         var workspace = AddWorkspace();
         Select(workspace);
@@ -40,7 +46,7 @@ internal partial class MainWindow
     /// Opens a connection in <paramref name="target"/>, a pane of
     /// <paramref name="workspace"/>; without one, where new sessions go.
     /// </summary>
-    internal async void Open(Connection connection, Workspace? workspace = null, PaneView? target = null)
+    internal void Open(Connection connection, Workspace? workspace = null, PaneView? target = null)
     {
         if (connection.Kind.IsFileTransfer())
         {
@@ -62,51 +68,21 @@ internal partial class MainWindow
             var desktop = new RdpPane(connection);
             pane.SetContent(desktop);
             panes.SetFocus(pane.Id, activate: true);
-            try
-            {
-                var resolved = await CredentialResolver.PasswordAuthAsync(connection);
-                if (resolved is null) desktop.Cancelled();
-                else desktop.Start(resolved.FullUsername, resolved.Password);
-            }
-            catch (VaultException e) when (e.IsCancellation)
-            {
-                desktop.Cancelled();
-            }
-            catch (Exception e)
-            {
-                desktop.Failed(Errors.Describe(e));
-            }
+            Connect(desktop);
             return;
         }
 
         var session = new TerminalPane(connection);
         pane.SetContent(session);
         panes.SetFocus(pane.Id, activate: true);
-        try
-        {
-            var resolved = await CredentialResolver.SshAuthAsync(connection);
-            if (resolved is null)
-            {
-                session.Cancelled();
-                return;
-            }
-            session.Start(resolved.Username, resolved.Auth);
-        }
-        catch (VaultException e) when (e.IsCancellation)
-        {
-            session.Cancelled();
-        }
-        catch (Exception e)
-        {
-            session.Failed(Errors.Describe(e));
-        }
+        Connect(session);
     }
 
     /// <summary>
     /// Opens a file browser: SFTP for SSH and SFTP connections, FTP or FTPS
     /// for those kinds.
     /// </summary>
-    internal async void OpenFiles(Connection connection, Workspace? workspace = null, PaneView? target = null)
+    internal void OpenFiles(Connection connection, Workspace? workspace = null, PaneView? target = null)
     {
         if (!connection.Kind.UsesSsh() && !connection.Kind.IsFileTransfer())
         {
@@ -120,6 +96,53 @@ internal partial class MainWindow
         var files = new FileBrowserPane(connection);
         pane.SetContent(files);
         panes.SetFocus(pane.Id, activate: true);
+        Connect(files);
+    }
+
+    // Finding a session's credentials and starting it: when it is opened,
+    // and each time it is reconnected. Opening and reconnecting share these;
+    // a reconnect has no credential path of its own, and no pane keeps
+    // credentials for it.
+
+    private static async void Connect(TerminalPane session)
+    {
+        try
+        {
+            var resolved = await CredentialResolver.SshAuthAsync(session.Connection);
+            if (resolved is null) session.Cancelled();
+            else session.Start(resolved.Username, resolved.Auth);
+        }
+        catch (VaultException e) when (e.IsCancellation)
+        {
+            session.Cancelled();
+        }
+        catch (Exception e)
+        {
+            session.Failed(Errors.Describe(e));
+        }
+    }
+
+    private static async void Connect(RdpPane desktop)
+    {
+        try
+        {
+            var resolved = await CredentialResolver.PasswordAuthAsync(desktop.Connection);
+            if (resolved is null) desktop.Cancelled();
+            else desktop.Start(resolved.FullUsername, resolved.Password);
+        }
+        catch (VaultException e) when (e.IsCancellation)
+        {
+            desktop.Cancelled();
+        }
+        catch (Exception e)
+        {
+            desktop.Failed(Errors.Describe(e));
+        }
+    }
+
+    private static async void Connect(FileBrowserPane files)
+    {
+        var connection = files.Connection;
         try
         {
             if (connection.Kind.UsesSsh())
@@ -144,6 +167,46 @@ internal partial class MainWindow
             files.Failed(Errors.Describe(e));
         }
     }
+
+    // ----- Reconnecting -----
+
+    /// <summary>
+    /// Connects a pane's session again where it is: a session that is over
+    /// (cut off, ended by its host, failed) and one that is running (a host
+    /// that has locked takes a new connection straight to the desktop). The
+    /// connection is taken as it is saved now, and its credentials are found
+    /// again as when it was opened: a pane whose session is over keeps none.
+    /// </summary>
+    internal void Reconnect(Workspace workspace, PaneView pane, bool asking = true)
+    {
+        if (pane.Content is not { CanReconnect: true } content) return;
+        if (asking && content.ReconnectWarning is { } warning)
+        {
+            if (!Prompts.Confirm($"Reconnect “{content.TabTitle}”?", warning, "Reconnect")) return;
+            // The question took a while: the session may have gone meanwhile, or its pane.
+            if (!ReferenceEquals(pane.Content, content) || !content.CanReconnect) return;
+        }
+        workspace.Panes.SetFocus(pane.Id, activate: true);
+        Log.Info($"reconnect: {content.TabTitle}: connecting again ({(content.IsLive ? "it was running" : "it was over")})");
+        switch (content)
+        {
+            case TerminalPane session:
+                session.PrepareToReconnect(Saved(session.Connection));
+                Connect(session);
+                break;
+            case RdpPane desktop:
+                desktop.PrepareToReconnect(Saved(desktop.Connection));
+                Connect(desktop);
+                break;
+            case FileBrowserPane files:
+                files.PrepareToReconnect(Saved(files.Connection));
+                Connect(files);
+                break;
+        }
+    }
+
+    /// <summary>The connection as it is saved now (see <see cref="Reconnecting.Saved"/>).</summary>
+    private Connection Saved(Connection opened) => Reconnecting.Saved(opened, model.Connections);
 
     /// <summary>
     /// Opens a terminal on this PC: a window of the user's Windows Terminal
@@ -348,6 +411,61 @@ internal partial class MainWindow
             });
         }
 
+        // Take the nth workspace (from 1, in the order opened) out of the tab
+        // row after 3 s, as its tab's Move to New Window does and as dragging
+        // the tab out does; and put it back after 6 s, as Move Window Back to
+        // Tabs does.
+        if (int.TryParse(App.Value("--demo-detach-tab"), out var detach))
+        {
+            After(3, () =>
+            {
+                if (detach < 1 || detach > opened.Count)
+                {
+                    Log.Warn($"--demo-detach-tab: there is no tab {detach}");
+                    return;
+                }
+                var workspace = opened[detach - 1];
+                MoveToOwnWindow(workspace);
+                Log.Info(workspace.Window is null
+                    ? $"detach-tab: tab {detach} ({workspace.Title}) stayed a tab"
+                    : $"detach-tab: tab {detach} ({workspace.Title}) is a window of its own");
+            });
+        }
+        if (int.TryParse(App.Value("--demo-rejoin-tabs"), out var rejoin))
+        {
+            After(6, () =>
+            {
+                if (rejoin < 1 || rejoin > opened.Count)
+                {
+                    Log.Warn($"--demo-rejoin-tabs: there is no tab {rejoin}");
+                    return;
+                }
+                var workspace = opened[rejoin - 1];
+                MoveBackToTabs(workspace);
+                Log.Info($"rejoin-tabs: tab {rejoin} ({workspace.Title}) is {(workspace.Window is null ? "a tab" : "still a window of its own")}");
+            });
+        }
+
+        // Open the entry of that name in the first file browser after 3 s,
+        // as a double-click does: a folder to be in when the browser is
+        // reconnected.
+        if (App.Value("--demo-files-open") is { } entryName)
+        {
+            After(3, () =>
+            {
+                var browser = AllWorkspaces.SelectMany(w => w.Panes.Contents).OfType<FileBrowserPane>().FirstOrDefault();
+                if (browser?.Model.Entries.FirstOrDefault(e => e.Name == entryName) is { } entry) browser.Model.Open(entry);
+                else Log.Warn($"--demo-files-open: no file browser shows {entryName}");
+            });
+        }
+
+        // Reconnect every session after that many seconds, and log what a
+        // right-click in each pane comes to.
+        if (double.TryParse(App.Value("--demo-reconnect"), System.Globalization.CultureInfo.InvariantCulture, out var reconnectAfter))
+        {
+            After(reconnectAfter, DemoReconnect);
+        }
+
         // Rename a provider the way its editor would, and log where its
         // folder went (or why it stayed).
         if (App.Values("--demo-provider-rename", 2) is [var renameId, var renameTo])
@@ -413,6 +531,36 @@ internal partial class MainWindow
             action();
         };
         timer.Start();
+    }
+
+    /// <summary>
+    /// The check for reconnecting, without a mouse. Goes through every pane
+    /// of every workspace and logs one <c>reconnect:</c> line for each:
+    /// whether its session is running, over, or not to be reconnected now;
+    /// what a right-click in the pane comes to (the pane's menu with its
+    /// items, or the session's own business); and the items of the menu
+    /// behind the strip above the session, where one that is greyed out
+    /// says so. Then it reconnects every session that can be, as the menu's
+    /// Reconnect does, without the question a running shell is ended with.
+    ///
+    /// The right-click is not made: the line says what the pane decides
+    /// about one (the same test the mouse handler makes), and no menu is put
+    /// on screen.
+    /// </summary>
+    private void DemoReconnect()
+    {
+        foreach (var workspace in AllWorkspaces.ToList())
+        {
+            foreach (var pane in workspace.Panes.Panes.ToList())
+            {
+                if (pane.Content is not { } content) continue;
+                var state = content.IsLive ? "running" : content.AwaitsReconnect ? "over" : "not to be reconnected now";
+                var menu = PaneMenuEntries(workspace, pane) is { } entries ? PaneMenuPlan.Describe(entries) : "none";
+                var rightClick = pane.RightClickIsForThePane ? $"the pane's menu {menu}" : "left to the session";
+                Log.Info($"reconnect: {content.TabTitle}: {state}; a right-click in it: {rightClick}; the strip's menu: {menu}");
+                if (content.CanReconnect) Reconnect(workspace, pane, asking: false);
+            }
+        }
     }
 
     private static async Task DemoUnlockAsync()

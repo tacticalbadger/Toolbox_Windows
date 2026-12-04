@@ -143,11 +143,17 @@
                     </GridView>
                 </ListView.View>
             </ListView>
-            <TextBlock Text="{Binding Placeholder}" TextAlignment="Center" TextWrapping="Wrap" Margin="24"
-                       HorizontalAlignment="Center" VerticalAlignment="Center"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                       AutomationProperties.AutomationId="FilesPlaceholder"
-                       Visibility="{Binding IsDisconnected, Converter={StaticResource BoolToVisibility}}" />
+            <!-- While there is no listing: what is going on or what went wrong, and
+                 under it, once the session is over, how to get it back. -->
+            <StackPanel Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Visibility="{Binding IsDisconnected, Converter={StaticResource BoolToVisibility}}">
+                <TextBlock Text="{Binding Placeholder}" TextAlignment="Center" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           AutomationProperties.AutomationId="FilesPlaceholder" />
+                <TextBlock x:Name="Hint" TextAlignment="Center" TextWrapping="Wrap" Margin="0,14,0,0"
+                           Foreground="{DynamicResource TextFillColorTertiaryBrush}"
+                           AutomationProperties.AutomationId="FilesReconnectHint" Visibility="Collapsed" />
+            </StackPanel>
         </Grid>
     </DockPanel>
 </UserControl>

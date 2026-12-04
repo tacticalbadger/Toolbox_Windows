@@ -26,7 +26,10 @@ internal sealed class PaneView : Border
     /// <summary>The header was dragged far enough to mean "move this pane".</summary>
     public event Action<MouseEventArgs>? DragRequested;
 
-    /// <summary>Context menu for the header (move to workspace, close).</summary>
+    /// <summary>
+    /// The menu of the header (reconnect, move to workspace, close), which a
+    /// right-click anywhere in the pane brings up too once its session is over.
+    /// </summary>
     public Func<ContextMenu?>? ContextMenuProvider { get; set; }
 
     /// <summary>The session came, went, or changed its title.</summary>
@@ -69,6 +72,15 @@ internal sealed class PaneView : Border
         {
             if (!isActive) FocusRequested?.Invoke();
             if (Content is null) Focus();
+        };
+        // A right-click in a pane whose session is over is for the pane's
+        // menu, wherever in the pane it lands: nothing is left in there for
+        // it to mean. It is taken before anything inside the pane sees it.
+        PreviewMouseRightButtonUp += (_, e) =>
+        {
+            if (!RightClickIsForThePane) return;
+            ShowMenu();
+            e.Handled = true;
         };
         UpdateBorder();
     }
@@ -122,6 +134,7 @@ internal sealed class PaneView : Border
             old.StateChanged -= RefreshStatus;
             old.FocusRequested -= OnContentFocus;
             old.SessionEnded -= OnSessionEnded;
+            old.MenuRequested -= OnMenuRequested;
             host.Children.Remove(old.View);
         }
         Content = newContent;
@@ -142,6 +155,7 @@ internal sealed class PaneView : Border
         newContent.StateChanged += RefreshStatus;
         newContent.FocusRequested += OnContentFocus;
         newContent.SessionEnded += OnSessionEnded;
+        newContent.MenuRequested += OnMenuRequested;
         host.Children.Add(newContent.View);
         RefreshStatus();
         ContentChanged?.Invoke();
@@ -160,8 +174,9 @@ internal sealed class PaneView : Border
     }
 
     /// <summary>
-    /// A clean end (sign-out, logout) takes the pane with it after a moment;
-    /// a failure stays visible so the message can be read.
+    /// An end that was meant (sign-out, logout) takes the pane with it after
+    /// a moment. Every other end leaves the pane where it is, with the
+    /// reason in it, to be read and to be connected again from.
     /// </summary>
     private void OnSessionEnded(bool clean)
     {
@@ -174,6 +189,34 @@ internal sealed class PaneView : Border
             if (ended is not null && ReferenceEquals(Content, ended)) CloseRequested?.Invoke();
         };
         timer.Start();
+    }
+
+    /// <summary>
+    /// Whether a right-click anywhere in the pane brings up the pane's menu:
+    /// its session is over and can be connected again.
+    /// </summary>
+    public bool RightClickIsForThePane => Content is { AwaitsReconnect: true };
+
+    /// <summary>
+    /// Shows the pane's menu (reconnect, where to send the pane, close) at
+    /// the mouse. The pane is the active one by then, which is the one the
+    /// menu's items act on. False when there is no menu to show.
+    /// </summary>
+    private bool ShowMenu()
+    {
+        if (!isActive) FocusRequested?.Invoke();
+        var menu = ContextMenuProvider?.Invoke();
+        if (menu is null) return false;
+        menu.PlacementTarget = this;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        menu.IsOpen = true;
+        return true;
+    }
+
+    /// <summary>The session saw a right-click the pane could not (in a terminal's page).</summary>
+    private void OnMenuRequested()
+    {
+        if (RightClickIsForThePane) ShowMenu();
     }
 
     /// <summary>Gives the pane's session (or the empty pane itself) the keyboard.</summary>
@@ -296,13 +339,7 @@ internal sealed class PaneView : Border
         };
         header.MouseRightButtonUp += (_, e) =>
         {
-            if (!isActive) FocusRequested?.Invoke();
-            var menu = ContextMenuProvider?.Invoke();
-            if (menu is null) return;
-            menu.PlacementTarget = header;
-            menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
-            menu.IsOpen = true;
-            e.Handled = true;
+            if (ShowMenu()) e.Handled = true;
         };
     }
 

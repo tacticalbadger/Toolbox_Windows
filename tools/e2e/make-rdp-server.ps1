@@ -23,9 +23,13 @@
     --copy-text <text>, --pointers (a pointer that changes as a desktop's
     does: two arrows when a session starts and while the mouse is in the
     left third of the desktop, the standard arrow in the middle, none on
-    the right). It logs sizes and counts, never clipboard contents, and
-    names every key it sees ("key: down 1d"). Its certificate is
-    self-signed, so the app shows the certificate warning first.
+    the right), --end-after <secs> (ends every session that long after it
+    started, the way a host does over its idle time limit: the app keeps
+    the pane, to be reconnected) and --sign-out-after <secs> (the same as
+    a sign-out: the pane closes). It logs sizes and counts, never
+    clipboard contents, and names every key it sees ("key: down 1d"). Its
+    certificate is self-signed, so the app shows the certificate warning
+    first.
 #>
 [CmdletBinding()]
 param([string]$Dir)
@@ -36,16 +40,16 @@ Set-StrictMode -Version 2
 $Root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 if (-not $Dir) { $Dir = Join-Path $Root 'build\e2e-rdp' }
 
-# The Mac repository at Toolbox 0.6.0 (its test server gained a scriptable
-# pointer and a log of the keys it sees), and the IronRDP revision it pins.
-$MacCommit = '62246acd5abb168018b8f6dca1c3ebad51bb7d86'
+# The Mac repository at Toolbox 0.6.1 (its test server can end a session as
+# a host does, or as a sign-out), and the IronRDP revision it pins.
+$MacCommit = '318bd34c0b1e05b42aa2db646836289e7c658cb4'
 $MacRaw = "https://raw.githubusercontent.com/tacticalbadger/Toolbox/$MacCommit"
 $IronRdp = '0a79fd2178c79b3d8920b6e76f2a9da5db6331ca'
 $Files = @(
     @{ From = 'core/toolbox-core/src/rdp_test_server.rs'; To = 'src\rdp_test_server.rs'
-       Sha256 = '9690eb3e4dd8901e178063f03cbffabcc65dc090e9036db8a0f63c157d95cb9d' },
+       Sha256 = '91443e7cab7c0fe874396eb0272fef3abe66026b687bcf692c7cf0b4a1cc394a' },
     @{ From = 'core/toolbox-core/examples/rdp_server.rs'; To = 'src\main.rs'
-       Sha256 = '41ecc1c2a0b720d93f0ab5f6f22a5d10acad9cdf087c238fa2b59e3d866eb67f' },
+       Sha256 = '4845f76b57ce1674086bf1c41bcac0d07c53ebd2882147f7f380150fff863640' },
     @{ From = 'core/toolbox-core/tests/data/quadrants.h264'; To = 'tests\data\quadrants.h264'
        Sha256 = '15c0640af09933f62e5fd110c81bc97cdf1223cd05acb9d84900364f146e7b3e' },
     # Keeps the dependencies at the versions the Mac build was tested with.

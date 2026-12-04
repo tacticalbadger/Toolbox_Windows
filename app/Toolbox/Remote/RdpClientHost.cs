@@ -70,6 +70,21 @@ public sealed class RdpClientEventSink : IRdpClientEvents
     public Action<int>? LogonError { get; set; }
     public Action<int, int>? DesktopSizeChanged { get; set; }
 
+    /// <summary>
+    /// Nothing the control says from now on is passed on: its session is
+    /// being ended to make room for another, or its pane is closing.
+    /// </summary>
+    public void Silence()
+    {
+        Connecting = null;
+        Connected = null;
+        LoginComplete = null;
+        Disconnected = null;
+        FatalError = null;
+        LogonError = null;
+        DesktopSizeChanged = null;
+    }
+
     public void OnConnecting() => Connecting?.Invoke();
     public void OnConnected() => Connected?.Invoke();
     public void OnLoginComplete() => LoginComplete?.Invoke();

@@ -5,7 +5,9 @@
 //               {t:'focus'}  {t:'paste', d:<text>}
 //               {t:'find'}  {t:'findNext'}  {t:'findPrevious'}   the find bar
 //               {t:'findDemo', d:<text>}   testing aid: search for that and report
+//               {t:'over', d:<bool>}   the session is over (or is being started again)
 // Page -> app:  {t:'ready', cols, rows}  {t:'size', cols, rows}
+//               {t:'menu'}   a right-click while the session is over: the pane's menu is wanted
 //               {t:'i', d:<text>}  {t:'b', d:<binary string>}   keyboard and mouse input
 //               {t:'title', d}  {t:'bell'}  {t:'focus'}  {t:'link', d:<url>}
 //               {t:'copy', d:<text>}  {t:'paste'}   the clipboard is handled by the app
@@ -106,6 +108,19 @@
     }
     return true;
   });
+
+  // Once the session is over, a right-click anywhere in the page is for the
+  // pane's menu (Reconnect): nothing is left in here for it to mean. It is
+  // taken here, before the terminal sees it, because a program that was cut
+  // off may have left mouse reports switched on, and the click would
+  // otherwise be the program's.
+  let over = false;
+  window.addEventListener('contextmenu', (event) => {
+    if (!over) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    post({ t: 'menu' });
+  }, true);
 
   element.addEventListener('contextmenu', (event) => {
     event.preventDefault();
@@ -220,6 +235,7 @@
         case 'theme': applyTheme(message); break;
         case 'focus': term.focus(); break;
         case 'paste': term.paste(message.d); break;
+        case 'over': over = message.d === true; break;
         case 'find': showFind(); break;
         case 'findNext':
         case 'findPrevious':

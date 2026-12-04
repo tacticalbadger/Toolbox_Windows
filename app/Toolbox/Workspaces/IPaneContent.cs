@@ -31,6 +31,26 @@ internal interface IPaneContent
     /// </summary>
     string? CloseWarning => IsLive ? "The session will be disconnected." : null;
 
+    /// <summary>
+    /// Whether the session can be connected again where it is: it was opened
+    /// from a connection, and it is running or it is over. Not while it is
+    /// on its way up (that is what keeps two credential lookups for one pane
+    /// from running at once), and never for a terminal on this PC.
+    /// </summary>
+    bool CanReconnect => false;
+
+    /// <summary>
+    /// What connecting again would interrupt, as a sentence for the question
+    /// that is asked first; null reconnects without asking.
+    /// </summary>
+    string? ReconnectWarning => null;
+
+    /// <summary>
+    /// The session is over and can be connected again: what a right-click
+    /// anywhere in its pane is for.
+    /// </summary>
+    bool AwaitsReconnect => CanReconnect && !IsLive;
+
     event Action? TitleChanged;
     event Action? StateChanged;
 
@@ -38,10 +58,20 @@ internal interface IPaneContent
     event Action? FocusRequested;
 
     /// <summary>
-    /// The session is over. True for a clean end (sign-out, logout, closed by
-    /// us), false after a failure worth leaving on screen.
+    /// The session is over. True for an end that was meant (sign-out, logout,
+    /// closed by us): the pane closes by itself. False for every other end,
+    /// which leaves the pane on screen with the reason, to be connected
+    /// again: a failure, a connection that was lost, a remote desktop its
+    /// host ended.
     /// </summary>
     event Action<bool>? SessionEnded;
+
+    /// <summary>
+    /// A right-click landed in a part of the session that is a window of its
+    /// own, where the pane does not see the mouse (a terminal's page), while
+    /// the session is over: the pane's menu is wanted.
+    /// </summary>
+    event Action? MenuRequested { add { } remove { } }
 
     /// <summary>Gives the session the keyboard.</summary>
     void FocusSession();

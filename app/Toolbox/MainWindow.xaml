@@ -4,7 +4,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sidebar="clr-namespace:Toolbox.Sidebar"
         Title="Toolbox" Width="1280" Height="820" MinWidth="720" MinHeight="420"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        AutomationProperties.AutomationId="MainWindow">
     <DockPanel>
         <Menu DockPanel.Dock="Top" x:Name="MainMenu">
             <MenuItem Header="_File" SubmenuOpened="OnMenuOpened">
@@ -68,12 +69,24 @@
                 <MenuItem x:Name="FocusPreviousItem" Header="Focus _Previous Pane" InputGestureText="Ctrl+Shift+["
                           Click="OnFocusPrevious" />
                 <Separator />
+                <!-- The session of the pane in use, connected again where it is. Also in the
+                     menu of the strip above every session. -->
+                <MenuItem x:Name="ReconnectItem" Header="_Reconnect" InputGestureText="Alt+Shift+R" Click="OnReconnect"
+                          AutomationProperties.AutomationId="PaneReconnect" />
+                <Separator />
                 <MenuItem x:Name="MoveToNewItem" Header="_Move Pane to New Workspace" InputGestureText="Ctrl+Shift+M"
                           Click="OnMovePaneToNewWorkspace" />
                 <MenuItem x:Name="MoveToMenu" Header="Move Pane to _Workspace" />
             </MenuItem>
-            <MenuItem Header="_Workspace">
+            <MenuItem Header="_Workspace" SubmenuOpened="OnMenuOpened">
                 <MenuItem Header="_Rename Workspace…" InputGestureText="Ctrl+Alt+R" Click="OnRenameWorkspace" />
+                <Separator />
+                <!-- The tab in front becomes a window of its sessions only, as dragging it
+                     out of the row does; the second item brings every such window back. -->
+                <MenuItem x:Name="MoveToWindowItem" Header="Move to New _Window" Click="OnMoveToWindow"
+                          AutomationProperties.AutomationId="WorkspaceMoveToWindow" />
+                <MenuItem x:Name="WindowsBackItem" Header="Move Windows _Back to Tabs" Click="OnWindowsBackToTabs"
+                          AutomationProperties.AutomationId="WorkspaceWindowsBack" />
                 <Separator />
                 <MenuItem Header="_Next Workspace" InputGestureText="Ctrl+Tab" Click="OnNextWorkspace" />
                 <MenuItem Header="_Previous Workspace" InputGestureText="Ctrl+Shift+Tab" Click="OnPreviousWorkspace" />
@@ -120,7 +133,7 @@
                             AutomationProperties.AutomationId="ToggleSidebar" AutomationProperties.Name="Toggle sidebar">
                         <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE90C;" />
                     </Button>
-                    <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Disabled"
+                    <ScrollViewer x:Name="TabRow" Grid.Column="1" VerticalScrollBarVisibility="Disabled"
                                   HorizontalScrollBarVisibility="Hidden" Focusable="False">
                         <StackPanel Orientation="Horizontal">
                             <StackPanel x:Name="TabStrip" Orientation="Horizontal" />

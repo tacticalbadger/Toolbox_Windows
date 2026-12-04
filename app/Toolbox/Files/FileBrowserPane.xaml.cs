@@ -10,6 +10,9 @@ namespace Toolbox.Files;
 internal partial class FileBrowserPane : UserControl, IPaneContent
 {
     private readonly FileBrowserModel model;
+    private bool terminated;
+    /// <summary>On its way up: credentials are being found, or the connection made.</summary>
+    private bool starting = true;
 
     public FileBrowserPane(Connection connection)
     {
@@ -17,7 +20,8 @@ internal partial class FileBrowserPane : UserControl, IPaneContent
         model = new FileBrowserModel(connection);
         InitializeComponent();
         DataContext = model;
-        model.ConnectedChanged += () => StateChanged?.Invoke();
+        Hint.Text = PaneText.ReconnectHint;
+        model.ConnectedChanged += NoteState;
         model.PropertyChanged += OnModelChanged;
         PathBox.Text = model.Path;
         PreviewMouseDown += (_, _) => FocusRequested?.Invoke();
@@ -28,10 +32,21 @@ internal partial class FileBrowserPane : UserControl, IPaneContent
     // ----- IPaneContent -----
 
     public FrameworkElement View => this;
-    public Connection Connection { get; }
+    /// <summary>The connection as it was saved when the session was last started.</summary>
+    public Connection Connection { get; private set; }
     public string Title => $"Files · {Connection.Name}";
     public bool IsLive => model.IsConnected;
-    public event Action? TitleChanged { add { } remove { } }
+
+    /// <summary>
+    /// Also while it is connected: a file session that has gone quiet shows
+    /// it only when the next folder fails to load.
+    /// </summary>
+    public bool CanReconnect => !terminated && !starting;
+
+    public string? ReconnectWarning =>
+        model.Transfers.Any(t => t.IsRunning) ? "Transfers that are still running are stopped." : null;
+
+    public event Action? TitleChanged;
     public event Action? StateChanged;
     public event Action? FocusRequested;
     public event Action<bool>? SessionEnded { add { } remove { } }
@@ -42,18 +57,75 @@ internal partial class FileBrowserPane : UserControl, IPaneContent
         else Focus();
     }
 
-    public void Terminate() => model.Disconnect();
+    public void Terminate()
+    {
+        terminated = true;
+        model.Disconnect();
+    }
 
-    public async void Start(string username, SshAuth auth) => await model.ConnectAsync(username, auth);
+    /// <summary>Called again after <see cref="PrepareToReconnect"/>, like <see cref="StartFtp"/>.</summary>
+    public async void Start(string username, SshAuth auth)
+    {
+        Starting(true);
+        try { await model.ConnectAsync(username, auth); }
+        finally { Starting(false); }
+    }
 
-    public async void StartFtp(string username, string password, bool secure) =>
-        await model.ConnectFtpAsync(username, password, secure);
+    public async void StartFtp(string username, string password, bool secure)
+    {
+        Starting(true);
+        try { await model.ConnectFtpAsync(username, password, secure); }
+        finally { Starting(false); }
+    }
 
     /// <summary>The user declined a prompt while resolving credentials.</summary>
-    public void Cancelled() => model.Status = "Cancelled";
+    public void Cancelled()
+    {
+        model.Status = "Cancelled";
+        Starting(false);
+    }
 
     /// <summary>Credentials could not be resolved.</summary>
-    public void Failed(string message) => model.Status = message;
+    public void Failed(string message)
+    {
+        model.Status = message;
+        Starting(false);
+    }
+
+    /// <summary>
+    /// Drops the session without closing the browser, so that
+    /// <see cref="Start"/> or <see cref="StartFtp"/> can be called again as
+    /// when the pane was opened. <paramref name="saved"/> is the connection
+    /// as it is saved now.
+    /// </summary>
+    public void PrepareToReconnect(Connection saved)
+    {
+        if (terminated) return;
+        var renamed = saved.Name != Connection.Name;
+        Connection = saved;
+        if (renamed) TitleChanged?.Invoke();
+        // On its way up from here on, also while the model lets go of its session.
+        starting = true;
+        model.PrepareToReconnect(saved);
+        NoteState();
+    }
+
+    private void Starting(bool value)
+    {
+        starting = value;
+        NoteState();
+    }
+
+    /// <summary>
+    /// Connected, over, or on its way up has changed. A browser that is not
+    /// connected and can be says how: a right-click anywhere in its pane
+    /// brings up the pane's menu.
+    /// </summary>
+    private void NoteState()
+    {
+        Hint.Visibility = ((IPaneContent)this).AwaitsReconnect ? Visibility.Visible : Visibility.Collapsed;
+        StateChanged?.Invoke();
+    }
 
     // ----- Events -----
 

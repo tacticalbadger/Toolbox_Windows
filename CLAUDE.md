@@ -39,10 +39,14 @@ parity** (owner, 2026-11-19). Two places to read it:
   one provider per folder, folders follow provider names), 0.4.0
   (2026-11-24: sessions in tabs, local terminals, find, a keyboard fix),
   0.5.0 (2026-11-24: Sparkle updates), 0.5.1 (2026-12-03: the remote
-  desktop's pointer takes the shape the host gives it) and 0.6.0
-  (2026-12-03, tag on `62246ac`, `main` at `916ef31`: the clipboard made
-  sturdier and logged, the ⌘ key, stored passwords shown behind an eye).
-  Windows 0.3.0 carries those up to 0.5.0, and 0.4.0 the two after it.
+  desktop's pointer takes the shape the host gives it), 0.6.0
+  (2026-12-03, tag on `62246ac`: the clipboard made sturdier and logged,
+  the ⌘ key, stored passwords shown behind an eye) and 0.6.1 (2026-12-04,
+  tag on `318bd34`, `main` at `3f10576`: sessions can be reconnected,
+  ends nobody meant keep their pane, a tab dragged out is a window of its
+  sessions only).
+  Windows 0.3.0 carries those up to 0.5.0, 0.4.0 the two after it, and
+  0.5.0 the Mac's 0.6.1.
   `git ls-remote https://github.com/tacticalbadger/Toolbox.git
   refs/heads/main` says whether it has moved since (the old clone beside
   this one cannot fetch: its `origin` is the old address).
@@ -121,6 +125,58 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
     words that week.
   - **0.4.0 and not 0.3.2**: there are new things to see (the eye, a menu
     item), which is the Mac's reason for its 0.6.0.
+- **Parity with the Mac's 0.6.1, released as 0.5.0** (owner, 2026-12-04:
+  "this app has been updated on macOS. look at that repo and build the
+  needed changes for windows. then commit and push. when done, build and
+  push a new release"). No app was named; it was Toolbox (the Toolbox Mac
+  repository had gained 0.6.1 that day, the Heracles one nothing). What
+  the Mac's owner had asked of it were "2 quality of life improvements":
+  a way to "right-click and reconnect to a session that is disconnected
+  or if the remote computer locks", and "when dragging a tab out, they
+  just need the regular title bar and controls, not the entire app
+  window. if multiple tabs are combined, those should have the full app
+  UI". What that came to here, each Claude's call and open to change
+  (the session ran with nobody to ask):
+  - **Reconnect is the Mac's, part for part**: the strip's menu, Pane ▸
+    Reconnect, a right-click anywhere in a pane whose session is over,
+    credentials found again, the saved connection of that moment, a
+    question before a running shell. Its key is **Alt+Shift+R** (the
+    Mac's is ⌃⌘R, a pair of modifiers the shortcut table here had no
+    rule for; Alt+Shift is where the pane actions are).
+  - **Which ends keep the pane is the Mac's rule, read off the control's
+    two numbers** (`RdpEnd`). It changes what the owner sees every day:
+    a remote desktop its host ended, Disconnect chosen in the session
+    included, used to close its tab and now stays with the reason and
+    "Right-click to reconnect."; only a sign-out closes it. An SSH
+    connection that is lost stays too (it closed as a logout before).
+  - **A tab can be dragged out at all, which is new here.** On the Mac
+    tabs are the system's and could always be dragged out; the request
+    there was about what such a window shows. Windows had one window and
+    no way out of it, so the thing itself was built: a tab dragged out
+    of the row (or sent out from its menu, or from the Workspace menu)
+    is a window of its sessions only. Within that: the app's window
+    keeps everything, and taking out its only tab leaves a fresh, empty
+    one; a workspace without sessions cannot be taken out; the strip
+    above each session stays (the right-click lives there); the ways
+    back are Move Window Back to Tabs in the strip's menu and Workspace
+    ▸ Move Windows Back to Tabs (all of them at once), **not** dragging
+    the window onto the row and **not** Toggle Sidebar, which the Mac
+    has because every window there is a whole workspace window (here
+    there is one sidebar, in the app's window); "if multiple tabs are
+    combined" has no meaning for the same reason, and what stands in
+    for it is that a pane can still be moved into such a window and a
+    connection dropped on one of its panes; sessions opened from such a
+    window (its shortcuts work there) go to the app's window, which
+    comes forward; its close button asks when a session would be
+    interrupted, and quitting closes it with the rest.
+  - **The Mac's darkened last picture of an ended desktop was not
+    built**: nothing can be drawn over the control's window. The pane is
+    black under the words.
+  - **0.5.0 and not 0.4.2**: there are new things to see and a tab ends
+    differently than it did, which is how 0.4.0 got its number. (The Mac
+    called its own 0.6.1 because its owner gave the number.)
+  - **"Build and push a new release" was taken to mean published**, as
+    before.
 - **The icon is the Mac app's, from its file** (owner, 2026-12-03, later:
   "the icon is still broken for this app. I'd like to use the one for the
   macOS version if possible. look for the file in that repo and use it.
@@ -197,7 +253,8 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   Windows warning; nothing but the clipboard is redirected; the window
   has no Mica backdrop (see the gotchas); Windows versions are numbered
   on their own (0.2.1 carries the Mac's 0.3.0 changes, 0.3.0 the Mac's
-  0.3.1 to 0.5.0, 0.4.0 the Mac's 0.5.1 and 0.6.0).
+  0.3.1 to 0.5.0, 0.4.0 the Mac's 0.5.1 and 0.6.0, 0.5.0 the Mac's
+  0.6.1).
 - Paths: app data in
   `%APPDATA%\Toolbox\{connections.json,vault.json,vault.key,settings.json}`;
   log and WebView2 profile in `%LOCALAPPDATA%\Toolbox` (`logs\toolbox.log`,
@@ -226,14 +283,20 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   Windows Forms for the ActiveX host, Fluent theme via `ThemeMode`).
   `App.xaml(.cs)` startup and launch arguments; `MainWindow.xaml(.cs)`
   menus, tab row, workspaces, shortcuts; `MainWindow.Sessions.cs` opening
-  sessions (and where they go), editor and folder actions, testing aids.
+  sessions (and where they go), connecting and reconnecting them, editor
+  and folder actions, testing aids; `MainWindow.Windows.cs` workspaces
+  that are windows of their own, and the shortcuts every window with
+  sessions has.
   `Workspaces/` (`PaneTree` + `PaneLayout`, `PaneContainer`, `PaneView`,
-  `Workspace`, `DragController`, `LiveResize`, `IPaneContent` with
-  `ISearchablePane`, `NativePanePeer`), `Terminal/` (`TerminalPane` for
+  `Workspace`, `WorkspaceWindow` (a workspace taken out of the tab row),
+  `Reconnecting` (with `PaneText`, `PaneMenuPlan`: what a pane's menu
+  holds, `TabTearOff`), `DragController`, `LiveResize`, `IPaneContent`
+  with `ISearchablePane`, `NativePanePeer`), `Terminal/` (`TerminalPane` for
   SSH, `Theme`; `LocalTerminalPane`, `WindowsTerminal`,
   `EmbeddedWindowHost`, `TerminalLedger` for local terminals), `Files/` (`FileBrowserPane`,
   `FileBrowserModel` with `LocalNames`), `Remote/` (`RdpPane`,
-  `RdpClientHost` with `RdpClipboard`, `ClipboardLog` with
+  `RdpClientHost` with `RdpClipboard`, `RdpEnd`: which ends of a session
+  close its pane, `ClipboardLog` with
   `ClipboardSharing`: when the clipboard is offered and taken, and the
   log of it), `Sidebar/` (`SidebarView`,
   `SidebarNode`, the four editors, `FormBuilder`, `CredentialPicker`,
@@ -255,10 +318,16 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   update feed and the file swap, the installed copy's registry entry,
   the password field with the eye, when the clipboard is offered and
   what its log says, the icon: its sizes, that it fills its square, that
-  the built program and the installer carry it).
+  the built program and the installer carry it; since 0.5.0 which ends
+  of a remote desktop close its pane, the connection a reconnect goes
+  by, the terminal's tidy-up before a new shell, what a pane's menu
+  holds, a file browser coming back in its folder, when a dragged tab
+  has left its row, the log's line about tabs and windows).
   `tools\build.ps1 test` runs them after
-  the Rust tests. Not covered yet: `PaneTree`, `PaneLayout`, most of the
-  drafts.
+  the Rust tests. The tests have a log of their own
+  (`TestSetup`, `%TEMP%\Toolbox.Tests`): before 0.5.0 the app's code
+  under test wrote into the log of the installed copy. Not covered yet:
+  `PaneTree`, `PaneLayout`, most of the drafts.
 - `tools/build.ps1` — targets `core`, `assets`, `app`, `test`, `run`,
   `package` (for one architecture: the staged folder, its zip, the
   installer, the disc image, `SHA256SUMS`), `feed`, `clean`.
@@ -351,7 +420,17 @@ Things that bite on this machine:
   use those two scripts as they are.
 - The harness runs Windows PowerShell 5.1 (`&&` is a parse error) and Git
   Bash. Keep scripts ASCII: 5.1 reads BOM-less files as ANSI. `2>&1` on a
-  native command turns stderr lines into error records.
+  native command turns stderr lines into error records, **and so does
+  `*>` on a script that runs one**: `tools\build.ps1 core *> log` stops
+  at cargo's first "Compiling" line (2026-12-04). Run the build scripts
+  bare. In 5.1 an `if` used as a value hands back a single item bare and
+  none as nothing (`$x = if (...) { @(...) }` loses the array): wrap the
+  whole `if` in `@( )`.
+- Editing from Git Bash: `sed -i` rewrites a file with LF line endings
+  (git puts a `.ps1` right again, but look at `file <name>`), and a perl
+  pattern for text that holds `\u001b` or quotes is not worth the
+  escaping: use the editing tool, or perl's `index`/`substr` on text
+  read from a heredoc.
 - Git Bash here is an x64 program running under emulation, and so is a
   `powershell.exe` started from it: `$env:PROCESSOR_ARCHITECTURE` says
   AMD64 there while cargo still builds for ARM64. A build started that
@@ -402,12 +481,23 @@ Things that bite on this machine:
   Nothing a session can mend. Time things with a stopwatch; a test run
   reported as seven minutes long has had a step in it, and one failure
   in such a run of a test that reads the clock is to be run again
-  before it is believed.
+  before it is believed. **It fools the tests' build too** (2026-12-04):
+  a constant changed in the app (`TerminalPane.Tidy`) stayed as it was
+  in the test assembly, which is where a `const` ends up, and nine
+  tests failed on the old value. After a step back, `dotnet build
+  app\Toolbox.Tests --no-incremental` and then `dotnet test --no-build`.
 - Real keys and clicks from the harness go through `ui.ps1`, which
   refuses to type when another program is in front. The harness's
   permission check refused a test that started a Windows Terminal window
   of its own and then killed Toolbox outright; that one is the owner's to
   try (see "Not verified").
+- **A test copy with a local terminal in it is closed through its own
+  window, never stopped.** A copy asked to close while a session is
+  live puts up "Quit Toolbox?" and waits; a script that then stops the
+  process leaves the terminal's shell behind (the next start ends it)
+  and a Windows Terminal process without a window, which stays until
+  sign-out (one was left that way on 2026-12-04). Answer the question
+  (`ui.ps1 invoke -Id PromptOk`) or close the sessions first.
 
 ## Everyday commands
 
@@ -491,6 +581,7 @@ without the dialog).
 tools\e2e\make-fixture.ps1            # keys, known_hosts, fake op.cmd (62 logins), store, settings -> build\e2e
 tools\e2e\make-rdp-server.ps1         # once: RDP test server -> build\e2e-rdp (about three minutes)
 tools\e2e\servers.ps1 start           # SSH+SFTP :2222, FTP :2121, FTPS :2122, RDP :3390 and :3391 (-ExitAfter 6 for auto-close)
+tools\e2e\servers.ps1 stop -Only ssh  # one server alone (ssh, ftp, ftps, rdp, rdp-gfx): a lost connection; "start -Only ssh" brings it back
 tools\e2e\launch.ps1 --connect echo --connect echo-1p     # relaunch against the fixture
 tools\e2e\capture.ps1                 # PNG of every window of the test copy (and Windows Security dialogs) -> build\e2e\shots
 tools\e2e\ui.ps1 tree                 # also: find, invoke, expand, select, setvalue, value, focus, press, click, clickat, drag, keys, text
@@ -614,6 +705,65 @@ item `RdpClipboardLog` (it opens a File Explorer window: close it
 again). **Do not press an eye with the owner check on unless that is the
 check**: see "Dev machine" for the dialog nothing can dismiss.
 
+Since 0.5.0: `--demo-reconnect <secs>`, `--demo-files-open <name>`,
+`--demo-detach-tab <n>` and `--demo-rejoin-tabs <n>` (the Mac's aids of
+those names; `n` counts workspaces from 1 in the order they were made,
+detach fires 3 s after launch and rejoin 6 s after it).
+
+**Reconnecting is checked like this.** `servers.ps1 start -RdpArgs
+'--end-after 14'` gives a host that ends every session fourteen seconds
+after it started, as a host does over its idle limit (`--sign-out-after`
+does it as a sign-out), and never asks for the clipboard. Launch with
+`--connect echo --connect rdp-local --files ftp-local --demo-files-open
+docs --demo-reconnect 36` (and `--demo-merge` to see the three side by
+side in one picture), answer the certificate warning, `servers.ps1 stop
+-Only ssh` a few seconds in and `start -Only ssh` before the 36th second,
+and answer the certificate warning again after it (a reconnect is a new
+connection). The log then reads: `ssh: …: The connection to the host
+was lost.`, `rdp: disconnected, reason 2308, extended 3 (…): Your Remote
+Desktop Services session ended because the remote computer didn't
+receive any input from you.`, one `reconnect:` line per pane (`over; a
+right-click in it: the pane's menu [Reconnect, |, …, Close Pane]` for
+the two that ended, `running; a right-click in it: left to the session`
+for the file browser, each with the strip's menu), `reconnect: …:
+connecting again (it was over)`, `ssh: connected`, `files: back in
+/docs`, `rdp: connected`. With `--sign-out-after 8` the line is `reason
+2308, extended 12` and the `tabs:` line loses the tab. A picture shows
+the terminal with its old text, "[Disconnected. Right-click to
+reconnect.]", "[Reconnecting]" and the new prompt **below** it (see the
+invariant on the tidy-up), and the desktop pane with the control's
+sentence and the hint. `--demo-reconnect` makes no right-click and
+shows no menu: for that, `ui.ps1 click -Name 'Toolbox terminal' -Right`
+(or `-Id RdpPane -Right`) on a pane that is over, then `ui.ps1 find -Id
+PaneMenuReconnect`, `invoke` it or `keys '{ESC}'`.
+
+**Windows of their own are checked like this.** `--demo-detach-tab 2`,
+then `ui.ps1 windows` lists `id='MainWindow'` and `id='WorkspaceWindow'`
+and `capture.ps1` photographs both; the log has `window: “…” is a
+window of its own (1 session)` and the `tabs:` line ends `; windows: …
+(1)`. For a remote desktop there is no `rdp: desktop resized` line: the
+window is made the size the sessions had. Back: `ui.ps1 expand -Name
+Workspace`, `invoke -Id WorkspaceWindowsBack` (`window: “…” is a tab
+again`), or `--demo-rejoin-tabs`. A tab is dragged out for real with
+`ui.ps1 drag` from the tab's label (`find -Within TabRow -Name '<tab
+name>'`, less the main window's origin) to a point some hundreds of
+pixels below: the window ends up with its title bar under the place the
+mouse was let go (90 device-independent pixels in, 14 down). `ui.ps1
+click` brings the window its target is in to the front first, which
+matters as soon as there are two (a workspace's window comes up over
+the app's); `clickat` and `drag` count from the app's own window.
+Closing one: post `WM_CLOSE` (0x0010) to its handle, then `PromptTitle`
+reads `Close “…”?`.
+
+More ids since 0.5.0: the windows `MainWindow` and `WorkspaceWindow`;
+menu items `PaneReconnect`, `WorkspaceMoveToWindow`,
+`WorkspaceWindowsBack`, and in a tab's own menu `TabMoveToWindow`; the
+items of a pane's menu `PaneMenuReconnect`, `PaneMenuMoveToNew`,
+`PaneMenuBackToTabs`, `PaneMenuClose` (the menu is a window of its own
+while it is up); the tab row `TabRow`, whose children are the tabs'
+labels; `FilesReconnectHint` under a file browser's status text. The
+terminal's page has no id: `-Name 'Toolbox terminal'`.
+
 The clipboard's log (`build\e2e\remote-desktop-clipboard.log` for the
 fixture; the app's log names the session, `clipboard log s1`, in its
 `rdp: connecting` line) reads, for a session that was given the keyboard
@@ -675,9 +825,10 @@ Start menu cannot be looked at this way.
 
 **The RDP test server** is the Mac repo's IronRDP one. It is not in this
 repo: `make-rdp-server.ps1` fetches its source files from the
-public Mac repo at the 0.6.0 commit (`62246ac`; SHA-256 checked; it was
-the 0.3.0 commit until Windows 0.4.0, and the newer one adds `--pointers`
-and the log of keys) into `build\e2e-rdp`
+public Mac repo at the 0.6.1 commit (`318bd34`; SHA-256 checked; it was
+the 0.3.0 commit until Windows 0.4.0 and the 0.6.0 one until 0.5.0; 0.6.0
+added `--pointers` and the log of keys, 0.6.1 `--end-after` and
+`--sign-out-after`) into `build\e2e-rdp`
 and builds them; `servers.ps1` starts it on :3390 (`--paste`: asks for
 whatever the app announces on its clipboard and logs the size) and on
 :3391 (the same with `--graphics-pipeline`). `-RdpArgs '--copy-text hi'`
@@ -705,7 +856,17 @@ resize requests, `graphics=` the pipeline's capability set).
   wrong picture); and the control does not show the server's H.264 test
   picture, only its green fill. What :3391 is good for: seeing that the
   control takes the pipeline (`graphics=Some("V10_6…")`, `h264_frames`).
-- It does not sign out, so the clean-end path of RDP is untested.
+- It ends a session (`--end-after`, `--sign-out-after`, or a second
+  connection taking the first one's place) by naming its reason and
+  closing the connection at once, without the goodbye the protocol has.
+  Microsoft's control reports that as **reason 2308** (the socket
+  closed) with the host's reason as the extended one (3 idle limit, 12
+  sign-out), and its sentence for the pair is the right one for the
+  idle limit and a network-trouble one for the sign-out (which nobody
+  reads: that pane closes). A Windows host says goodbye properly and
+  should come as reason 2 or 3; `RdpEnd` goes by the extended reason
+  first so that both read the same. Up to 0.4.1 the sign-out path had
+  never run.
 - A window-edge drag can be played without the mouse: send
   `WM_ENTERSIZEMOVE` (0x0231), resize with `SetWindowPos` in steps under
   250 ms apart, send `WM_EXITSIZEMOVE` (0x0232). The log must show no
@@ -754,7 +915,115 @@ resize requests, `graphics=` the pipeline's capability set).
 Carried over from the Mac:
 - The echo test server must skip SFTP channels or it echoes SFTP INIT bytes.
 - Session end: `SshListener.on_closed(clean)`; a pane auto-closes 0.7 s
-  after a clean end only. Failures keep the pane with the message.
+  after a clean end only. **Clean means the end was meant** (the Mac's
+  rule, here since 0.5.0): closed here, a shell that ended (the host
+  closed the channel, or reported the shell's exit status or the end of
+  its output before hanging up, as some network gear does), a remote
+  desktop whose user signed out. Everything else keeps the pane with the
+  reason and "Right-click to reconnect.": a failure, an SSH connection
+  that went away under a running shell (`on_error` with "The connection
+  to the host was lost.", then `on_closed(false)`), and a remote desktop
+  its host ended for a reason of its own. Up to 0.4.1 the last two
+  closed their tab without a trace. For a remote desktop the rule is
+  `RdpEnd.Kind`, on the two numbers the control gives: closed here
+  (reason 1), the extended reason 12 (signed out) whatever the reason,
+  and reason 2 with no extended reason (all an older host says) are
+  meant; the extended reasons 1, 2, 3, 4, 5 and 11 (an administrator's
+  disconnect or sign-out, the idle and logon limits, another connection,
+  Disconnect chosen in the session), and reasons 2 and 3 with anything
+  else, are the host's doing; the rest is a failure. The extended reason
+  is looked at before the reason because of how the test server ends a
+  session (see "End-to-end checks"). What the pane shows for the host's
+  doing is the control's own sentence for the numbers
+  (`GetErrorDescription`), never text from the host.
+- **Reconnecting** (`MainWindow.Reconnect`) keeps the pane and its view
+  and starts the session again in it: `PrepareToReconnect(saved)` on the
+  pane drops the old session (its bridge detached or its control's
+  events cut off first, so nothing of it arrives late), then the same
+  `Connect(pane)` that opened it finds the credentials again and calls
+  `Start`. `Open` and `Reconnect` share those `Connect` functions; do
+  not give reconnect a credential path of its own, and do not keep
+  credentials in a pane for it (a terminal lets go of its `auth` when
+  its session ends, and a remote desktop's control, which holds the
+  password, is retired then). The connection is the saved one of that
+  moment (`Reconnecting.Saved`), so an edit applies; deleted or made
+  another kind, the session keeps to what it was opened with.
+  `IPaneContent.CanReconnect` is false while a session is on its way
+  up, which is what keeps two credential lookups for one pane from
+  running at once, and true for a running session too (a locked host; a
+  file session that died without a word: the file browser has no
+  "closed" callback and learns of it at the next folder).
+  `AwaitsReconnect` (it can be, and is not live) is what makes a
+  right-click anywhere in the pane the pane's.
+- **The right-click of a pane whose session is over** is taken in two
+  places, because of the airspace: `PaneView` handles
+  `PreviewMouseRightButtonUp` (before anything inside the pane, the file
+  browser's own menu included) for what WPF sees, and the terminal's
+  page, which WPF does not see, posts `{t:'menu'}` from a `contextmenu`
+  listener in the capture phase while the app has told it the session
+  is over (`{t:'over'}`); `IPaneContent.MenuRequested` carries that to
+  the pane. It has to come before xterm.js sees the click: a program
+  that was cut off may have left mouse reports on. What the menu holds
+  is `PaneMenuPlan`, apart from the menu itself, so that
+  `--demo-reconnect` and the tests can say it without one on screen.
+- **The terminal's tidy-up before a new shell** (`TerminalPane.Tidy`)
+  is the Mac's sequence with one difference that cost a wrong picture:
+  switching origin mode off (`?6l`) sends the cursor to the top left in
+  xterm.js, as in xterm, and not in the Mac's terminal. With the Mac's
+  order the new shell wrote over the old text from the top. Here the
+  cursor is saved before `?6l` and the scroll region's reset and
+  restored after both. No `?1049l` (it would put the cursor back where
+  some program saved it), nothing that clears the screen or the
+  scrollback. Tests pin all of it.
+- **A remote desktop that is connected again gets a new control in a
+  new host** (`RdpPane.RetireControl`, `NewHost`). The old control's
+  events are silenced at once (`RdpClientEventSink.Silence`), it is told
+  to disconnect, and it is destroyed with its `WindowsFormsHost` at
+  `Background` priority, as closing a pane always did. Reusing the
+  control would mean waiting for its disconnect before `Connect`, with
+  the credential lookup in between; a new one is the first connect
+  again. The same retiring happens when a session ends and its pane
+  stays, so that the password inside the control goes then.
+- **A workspace as a window of its own** (`WorkspaceWindow`,
+  `MainWindow.Windows.cs`). `MoveToOwnWindow` takes the workspace's
+  `PaneContainer` out of `WorkspaceHost` and makes it the content of a
+  plain `Window`; `MoveBackToTabs` does the reverse. The sessions are
+  not touched: an `HwndHost` (the terminal's WebView2, the remote
+  desktop's `WindowsFormsHost`, the embedded Windows Terminal) follows
+  its element to the other window by itself. Seen to keep running
+  through the move and back: SSH (typed into in both places), a remote
+  desktop, a file browser, a local terminal. What had to be right:
+  - Two lists: `workspaces` is the tab row, in order, as before, and
+    `windows` the ones that are windows of their own; `AllWorkspaces`
+    for whatever counts sessions (the quit question, the update's, a
+    pane's "Move to Workspace"). The app's window always shows a
+    workspace: taking out the only tab adds a fresh one, and putting a
+    window back removes a lone empty tab without a name.
+  - `Loaded` and `Unloaded` do not fire for such a move (removed from
+    one loaded tree and added to another in the same turn, the two
+    pending events cancel out). Nothing may count on them: the drop
+    highlight looks at its owner each time it is shown, and
+    `PaneContainer` registers with them idempotently.
+  - A workspace's window comes up over the app's, so a place on the
+    screen can belong to two panes. `PaneContainer.Hit` and its click
+    watcher go by the window on top there (`WindowFromPoint`, its root,
+    and that root's owner, which lets the drop highlight through).
+  - The window is made the size of its sessions with `SizeToContent`
+    and set free when it has been drawn, so a remote desktop is not
+    asked for another size by the move.
+  - A tab dragged out: the tab captures the mouse on a press, reports
+    the drag, and once the pointer is `TabTearOff.IsOut` of the row the
+    window is created under it and `DragMove()` hands the rest of the
+    drag to Windows (the button is still down), which is why it follows
+    the mouse like a window dragged by its title bar.
+  - Shortcuts live in two places: `BindShortcuts` for what only the
+    app's window has (new workspace, new connection, sync, sidebar, tab
+    switching) and `BindSessionShortcuts` for everything about a session
+    or its pane, bound for the app's window and for every workspace
+    window. A new shortcut for a session goes in the second.
+  - `PlaceForNewSession` is still the one place a new session goes, and
+    it is always among the app's tabs (`ComeForward` brings that window
+    up when a workspace window had the keyboard).
 - `AuthKind` variants: `Password`, `KeyFile`, `Agent`, `Credential`,
   `StoredPassword` (secret in the vault under the connection id),
   `FolderCredential` (nearest folder's assignment). Credential-based
@@ -1185,6 +1454,30 @@ file's passphrase prompt, private keys from the vault, Windows 10, the
 x64 build on x64 hardware (it has run under emulation here), and a
 coworker actually installing a release.
 
+New in 0.5.0 and not verified: **anything against a real host.** Above
+all which numbers a Windows host makes the control report for which end
+of a session (a lock where the host disconnects on lock, its idle
+limit, another logon taking the session, Disconnect from the Start
+menu, an administrator, a sign-out), and so which ends leave the pane
+to be reconnected and which close it; the rule ran against the test
+server only, whose ends all arrive as reason 2308. That a reconnect to
+a locked host lands on the desktop. What network gear sends on `exit`
+(the core's two cases are tested against the echo server). A reconnect
+with the vault locked and the owner check on (it should ask as a first
+connect does; the fixture has the check off and a session cannot
+answer it). The question before a running shell is reconnected,
+answered with Reconnect (Cancel was pressed; the demo aid reconnects
+without asking). A file browser reconnected with a transfer running.
+For windows of their own: a second screen, and screens of different
+scaling (the window comes up by the app's window's scaling); a
+maximized workspace window put back; a tab dragged out by a hand (the
+harness's drag was seen to work: it presses, moves in 24 steps and lets
+go); several workspace windows at once; an update installed while one
+is open (the question counts its sessions; the restart was not
+played); the drop of a sidebar connection on a pane of such a window
+(a pane dragged inside one was seen to land right, which is the same
+hit test). Windows Hello anywhere, as before.
+
 New in 0.4.0 and not verified: anything against a real Windows host
 (which pointer shapes it sends and at which sizes; whether the control
 ever refuses an offer, and what the clipboard's log looks like for a
@@ -1313,6 +1606,26 @@ From the Mac's 0.5.1 and 0.6.0, in Windows 0.4.0:
   nor `--demo-pointer` and `--demo-rdp-keys` (`ui.ps1 cursor` and real
   keys do those).
 
+From the Mac's 0.6.1, in Windows 0.5.0:
+- Reconnect: built, the Mac's rules (see the invariants). Pane ▸
+  Reconnect is Alt+Shift+R here.
+- Which ends keep the pane: built. The SSH half is the Mac's core
+  change, merged; the remote desktop half is the same rule read off the
+  numbers Microsoft's control gives (the Mac reads IronRDP's words).
+- A tab dragged out is a window of its sessions only: **built from
+  nothing**, since tabs here could not be dragged out at all (see
+  Decisions for what differs: the ways back, no Toggle Sidebar, one
+  sidebar).
+- The light status text in remote desktop panes: nothing to do, it has
+  been light on black here since 0.1.0.
+- The darkened last picture of a desktop that is over: **not built**
+  (airspace). The pane lets go of its password when the session ends:
+  built (the control is retired).
+- Testing aids: `--demo-reconnect`, `--demo-files-open`,
+  `--demo-detach-tab`, `--demo-rejoin-tabs`. Not `--demo-terminal-from`,
+  `--demo-toggle-sidebar`, `--demo-merge-windows` (the things they play
+  do not exist here or are done with `ui.ps1`), nor `--demo-menus`.
+
 The icon, in Windows 0.4.1: the Mac has had it since its first versions
 (a blue plate with a terminal window split in two). It is the Mac's
 picture here, cut to the plate (see Decisions and the invariants).
@@ -1347,6 +1660,12 @@ Missing, in suggested order:
    terminal has the keyboard (needs a keyboard hook, which the security
    review would have to look at first), and a way to tell a busy
    terminal by more than the shell's children.
+9. Around windows of their own (0.5.0), if the owner misses them: a
+   workspace window dragged back onto the tab row (today its way back
+   is a menu), tabs reordered by dragging (a drag along the row does
+   nothing), a pane's strip dragged out of the window to make one, the
+   places of such windows remembered, and Reconnect in a tab's own menu
+   (it is in the strip's; the Mac has not got it either).
 
 ## Ideas not started
 
@@ -1355,11 +1674,125 @@ forwards, a Tasks concept like Royal's, per-connection RDP options
 (drives, printers, gateway), Kerberos (current-user) binds for the AD
 provider, binding the vault key to a Windows Hello credential, requiring
 NLA for RDP (see the security review of 2026-11-20; direct CredSSP may do
-it and needs a real host to try).
+it and needs a real host to try), reconnecting by itself after a
+connection is lost (today it waits for a right-click; the Mac has the
+same on its list).
 
 ## Current state (update in every commit)
 
-As of 2026-12-03, on `main`. **Version 0.4.1**: 0.4.0 with an icon, a
+As of 2026-12-04, on `main`. **Version 0.5.0**: the Mac's 0.6.1 brought
+over (owner, quoted under Decisions): a session can be reconnected where
+it is, an end nobody meant keeps its pane, and a tab taken out of the
+row is a window of its sessions only. **This commit is the change set.
+The release is built and published from it, and the commit after this
+one records how that went**; if that commit is missing, `git ls-remote
+--tags origin` and the Releases page say whether v0.5.0 is out.
+
+**The 0.5.0 change set.**
+
+- **Core**: the Mac's `ssh.rs` change, merged with `git merge-file`
+  (no conflict): a connection that goes away under a running shell is
+  an error ("The connection to the host was lost.") and not a clean
+  end; a shell that reported its exit before the host hung up is still
+  a logout. Its two tests came with it (`tests/ssh_shell.rs`, 45 Rust
+  tests now). The new test was run against the old code first and
+  failed there.
+- **Reconnect**: `IPaneContent` (`CanReconnect`, `ReconnectWarning`,
+  `AwaitsReconnect`, `MenuRequested`), `PrepareToReconnect` on
+  `TerminalPane`, `RdpPane` and `FileBrowserPane`, the shared
+  `Connect` functions and `Reconnect` in `MainWindow.Sessions.cs`,
+  `Reconnecting.cs` (the saved connection, the pane's menu as a plan),
+  the terminal's tidy-up, the page's right-click message, the file
+  browser's way back to its folder and its hint, Pane ▸ Reconnect.
+- **Which ends keep the pane**: `RdpEnd`, and `RdpPane` retiring its
+  control when a session ends and stays.
+- **A workspace as a window of its own**: `WorkspaceWindow`,
+  `MainWindow.Windows.cs`, the tab's drag and menu in `Workspace`, the
+  Workspace menu's two items, `PaneContainer` going by the window on
+  top, the drop highlight following its panes.
+- **Tests**: 232 app tests (82 new, in `ReconnectTests.cs` and
+  `WorkspaceWindowTests.cs`), written before the code they test and
+  seen to fail first; `TestSetup` gives the tests a log of their own.
+- **Tools**: `servers.ps1 -Only`; `make-rdp-server.ps1` at the Mac's
+  0.6.1; `ui.ps1` knows the app's window by its id and brings the
+  window a click is meant for to the front; four launch arguments.
+- The README, the security review (an addendum), release notes for
+  0.5.0, and these notes.
+
+Verified before the commit, on the ARM64 dev PC, with the dev build
+against the fixture and the local servers (how each is done is under
+"End-to-end checks"):
+
+- 45 Rust tests, 232 app tests, clippy clean.
+- **Sessions that end by themselves keep their pane, and come back**:
+  the SSH server stopped under a session (the pane says the connection
+  was lost, and how to come back), a remote desktop its host ended
+  (the control's sentence, and the hint), a file browser in `/docs`;
+  `--demo-reconnect` then found the two "over" with the pane's menu
+  and the browser "running", and all three came back, the terminal
+  with its old text above the new prompt, the browser in `/docs`. In
+  tabs of their own and side by side in one workspace. Pictures of
+  both states.
+- **A right-click for real** in a terminal that was over and in a
+  remote desktop pane that was over: the menu came up at the mouse
+  both times; Reconnect chosen from it reconnected; Esc put it away.
+- **A sign-out closes the pane** (`--sign-out-after 8`: `extended 12`,
+  the tab gone). This path ran for the first time.
+- **Running sessions reconnect**: SSH and a remote desktop (the
+  clipboard's log has `session: closed from here, to connect again`
+  and a session `s2`); one whose credential comes from the 1Password
+  stand-in, fetched again.
+- **A file browser that could not connect** (its server stopped) shows
+  the error and the hint, and connects on Reconnect.
+- **Windows of their own**, each seen to keep its session through the
+  move out and the move back: a remote desktop (no resize asked of
+  the host), an SSH terminal (text typed into it in the window and
+  again back among the tabs, both echoed), a local terminal (the only
+  tab: a fresh one took its place and went again when it came back),
+  two sessions in one workspace. A tab dragged out with the mouse came
+  up under it and followed it to where it was let go. In such a
+  window: a pane dragged onto another landed there and not in the
+  app's window underneath; Alt+Shift+R asked before ending the shell;
+  Ctrl+Alt+T opened the terminal as a tab of the app's window; the
+  close button asked, Cancel kept the window, Close ended it.
+  Quitting with one open asked once, closed both and left no process.
+
+**One bug the pictures caught**: with the Mac's tidy-up sequence the new
+shell wrote over the old text from the top of the terminal (see the
+invariant). The log had read as a pass.
+
+What this did on the owner's desktop: test windows of Toolbox came up
+and went some fifteen times; the real mouse was moved and pressed about
+ten times, always on a test window (two right-clicks, a few clicks into
+terminals, two drags), and short test phrases and three shortcuts were
+typed into test terminals (one phrase went into the test remote
+desktop's window instead, before `ui.ps1` learned to bring the right
+window forward: the test server logs keys as numbers); a Windows Terminal window was opened inside
+a test copy twice. One run was stopped while "Quit Toolbox?" was
+up, with a local terminal open: the next start ended its shell, and
+**a Windows Terminal process without a window is left** until sign-out
+(see "Dev machine"; the session did not end it, since every Terminal
+window of the account is one process). The clipboard was not written
+to: the remote desktop panes offered what it held (nothing, change
+count 0) to a test server that was started without `--paste` and asked
+for nothing. No Toolbox of the owner's was running.
+
+For the owner, new with 0.5.0:
+- **The first thing to hear about**: after a lock, an idle timeout,
+  Disconnect from the Start menu and a sign-out on a real host, does
+  the tab stay or close, what does the pane say, and does Reconnect
+  land on the desktop. All of it rests on the test server so far.
+- **Disconnect chosen in a remote session no longer closes the tab.**
+  That is the Mac's rule (only a sign-out leaves nothing to come back
+  to). If it grates, it is one line in `RdpEnd`.
+- Dragging a tab out makes a window; the way back is the menu of the
+  strip above a session, or Workspace ▸ Move Windows Back to Tabs.
+- Still open from before: the duplicate 0.3.1 release under a wrong tag
+  (yours to delete), a backup of the update key, Inno Setup's licence
+  question, the password fallback of the owner check, a code-signing
+  certificate, and the clock on this PC (see "Dev machine").
+
+**Before it, version 0.4.1** (2026-12-03): 0.4.0 with an icon, a
 bug-fix release the owner asked for the same day (quoted under
 Decisions). **Released: v0.4.1 (build 17)**,
 https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.4.1,

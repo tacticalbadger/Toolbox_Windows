@@ -16,7 +16,8 @@
     App arguments: --connect <id>, --files <id>, --local-terminal (all
     repeatable), --local-terminal-profile <name>, --expand-all, --demo-move,
     --demo-merge, --demo-select-tab <n>, --demo-close, --demo-split,
-    --demo-find <text>, --edit-connection <id|new>,
+    --demo-find <text>, --demo-reconnect <secs>, --demo-files-open <name>,
+    --demo-detach-tab <n>, --demo-rejoin-tabs <n>, --edit-connection <id|new>,
     --edit-credential <id|new>, --edit-provider <id|new>,
     --set-folder-credential <path>, --demo-credential-search <text>,
     --demo-provider-account <provider-id>,

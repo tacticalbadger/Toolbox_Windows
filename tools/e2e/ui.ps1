@@ -113,6 +113,17 @@ function Get-AppWindows {
 }
 
 function Get-MainWindow {
+    # The app's own window, by its id. A workspace that was taken out of the
+    # tab row is a window too ("WorkspaceWindow"), and Windows' idea of a
+    # program's main window is whichever of them is on top.
+    foreach ($window in @(Get-AppWindows)) {
+        try {
+            if ($window.Current.AutomationId -eq 'MainWindow' -and $window.Current.NativeWindowHandle -ne 0) {
+                return [IntPtr]$window.Current.NativeWindowHandle
+            }
+        }
+        catch { }
+    }
     $main = $app | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
     if (-not $main) { throw 'the app has no main window' }
     return $main.MainWindowHandle
@@ -195,9 +206,33 @@ function Test-Foreground {
     return ($processIds -contains $frontProcess) -or ($hosts -contains $frontProcess)
 }
 
-function Set-Foreground {
-    if (Test-Foreground) { return }
-    $hwnd = Get-MainWindow
+# The window of the app an element is in, when that is the app's own window
+# or a workspace's (zero for a dialog or a menu, which are left as they are).
+function Get-SessionWindowOf($element) {
+    $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
+    $current = $element
+    for ($i = 0; $i -lt 64; $i++) {
+        $parent = $walker.GetParent($current)
+        if (-not $parent -or [System.Windows.Automation.Automation]::Compare($parent, $Auto::RootElement)) { break }
+        $current = $parent
+    }
+    try {
+        if ($current.Current.AutomationId -in @('MainWindow', 'WorkspaceWindow')) { return [IntPtr]$current.Current.NativeWindowHandle }
+    }
+    catch { }
+    return [IntPtr]::Zero
+}
+
+# Brings the app to the front. With a window named (the one an element to be
+# clicked is in), that window: a workspace taken out of the tab row is a
+# window of its own, and may lie under the app's.
+function Set-Foreground([IntPtr]$Window = [IntPtr]::Zero) {
+    if ($Window -ne [IntPtr]::Zero) {
+        if ([ToolboxE2E.Input]::GetForegroundWindow() -eq $Window) { return }
+        $hwnd = $Window
+    }
+    elseif (Test-Foreground) { return }
+    else { $hwnd = Get-MainWindow }
     if ([ToolboxE2E.Input]::IsIconic($hwnd)) { [ToolboxE2E.Input]::ShowWindow($hwnd, 9) | Out-Null }
     # UI Automation may activate a window where a plain SetForegroundWindow
     # from a background process is refused. No key is tapped to get the
@@ -307,7 +342,7 @@ switch ($Action) {
         $element = Find-Element
         $r = $element.Current.BoundingRectangle
         if ($r.IsEmpty) { throw "not on screen: $(Describe $element)" }
-        Set-Foreground
+        Set-Foreground (Get-SessionWindowOf $element)
         Invoke-Click ([int]($r.X + $r.Width / 2)) ([int]($r.Y + $r.Height / 2))
         Write-Host "clicked: $(Describe $element)"
     }

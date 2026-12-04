@@ -128,6 +128,8 @@ internal sealed class FileBrowserModel : Observable
     private bool busy;
     private bool isConnected;
     private string? status;
+    /// <summary>The folder to go back to once a reconnect is through.</summary>
+    private string? returnTo;
 
     public FileBrowserModel(Connection connection)
     {
@@ -139,7 +141,7 @@ internal sealed class FileBrowserModel : Observable
         };
     }
 
-    public Connection Connection { get; }
+    public Connection Connection { get; private set; }
     public ObservableCollection<FileEntry> Entries { get; } = [];
     public ObservableCollection<TransferItem> Transfers { get; } = [];
 
@@ -254,7 +256,28 @@ internal sealed class FileBrowserModel : Observable
         }
     }
 
-    private async Task AttachAsync(IFileTransferSession connected)
+    /// <summary>
+    /// Drops the session without closing the browser, so that
+    /// <see cref="ConnectAsync"/> or <see cref="ConnectFtpAsync"/> can be
+    /// called again. <paramref name="saved"/> is the connection as it is
+    /// saved now. The browser comes back in the folder it is showing.
+    /// </summary>
+    public void PrepareToReconnect(Connection saved)
+    {
+        if (closed) return;
+        Connection = saved;
+        if (isConnected) returnTo = path;
+        bridge?.Detach();
+        bridge = null;
+        IsConnected = false;
+        Status = "Reconnecting…";
+        var ending = session;
+        session = null;
+        if (ending is not null) _ = CloseQuietly(ending);
+    }
+
+    /// <summary>The session is up: show a folder. Internal for the tests, which bring a server of their own.</summary>
+    internal async Task AttachAsync(IFileTransferSession connected)
     {
         if (closed)
         {
@@ -265,6 +288,18 @@ internal sealed class FileBrowserModel : Observable
         IsConnected = true;
         Status = null;
         Log.Info($"files: connected ({Connection.Name})");
+        if (returnTo is { } folder)
+        {
+            // After a reconnect: back where the browser was.
+            returnTo = null;
+            await LoadAsync(folder);
+            // Still there: that is where the browser stays.
+            if (Status is null)
+            {
+                Log.Info($"files: back in {folder} ({Connection.Name})");
+                return;
+            }
+        }
         try
         {
             await LoadAsync(await connected.Home());

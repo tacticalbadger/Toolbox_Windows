@@ -21,12 +21,14 @@ namespace Toolbox.Remote;
 /// </summary>
 internal sealed class RdpPane : Grid, IPaneContent
 {
-    public Connection Connection { get; }
+    /// <summary>The connection as it was saved when the session was last started.</summary>
+    public Connection Connection { get; private set; }
 
     // Holds the control. It fills the pane until there is a desktop, and is
     // then kept at exactly the pixels the picture covers (LayoutDesktop);
-    // around it the pane's own black shows.
-    private readonly WindowsFormsHost host = new();
+    // around it the pane's own black shows. A session that is connected
+    // again gets a new one, with a new control in it (RetireControl).
+    private WindowsFormsHost host;
     private readonly TextBlock status = new();
     private readonly DispatcherTimer resizeTimer = new();
     private readonly DispatcherTimer clipboardTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
@@ -38,7 +40,11 @@ internal sealed class RdpPane : Grid, IPaneContent
     private string title;
     private bool isLive;
     private bool terminated;
-    private bool closing;
+    /// <summary>
+    /// The session is over (it failed, the host ended it, or it never got
+    /// its credentials) and has not been started again.
+    /// </summary>
+    private bool ended;
     private string? lastError;
 
     // What this session was started with (View > Remote Desktop).
@@ -69,7 +75,15 @@ internal sealed class RdpPane : Grid, IPaneContent
     public FrameworkElement View => this;
     public string Title => title;
     public bool IsLive => isLive;
-    public event Action? TitleChanged { add { } remove { } }
+
+    /// <summary>
+    /// Also while it is running: the desktop is still there afterwards, and
+    /// a new connection is how to get past a host that has locked (it signs
+    /// in, where the lock screen asks for the password).
+    /// </summary>
+    public bool CanReconnect => !terminated && (isLive || ended);
+
+    public event Action? TitleChanged;
     public event Action? StateChanged;
     public event Action? FocusRequested;
     public event Action<bool>? SessionEnded;
@@ -89,9 +103,7 @@ internal sealed class RdpPane : Grid, IPaneContent
         // The control is a native window: nothing of WPF can be drawn over it,
         // so it is only shown while a session is up and the status text is
         // shown the rest of the time.
-        host.Visibility = Visibility.Collapsed;
-        host.Background = Brushes.Black;
-        Children.Add(host);
+        host = NewHost();
 
         status.TextAlignment = TextAlignment.Center;
         status.TextWrapping = TextWrapping.Wrap;
@@ -121,11 +133,14 @@ internal sealed class RdpPane : Grid, IPaneContent
     /// <summary>
     /// Connects with resolved credentials. <paramref name="username"/> is passed
     /// exactly as written (<c>DOMAIN\user</c> or <c>user@domain</c>); the control
-    /// sorts out the domain the way mstsc does.
+    /// sorts out the domain the way mstsc does. Called again after
+    /// <see cref="PrepareToReconnect"/>.
     /// </summary>
     public void Start(string username, string password)
     {
         if (terminated) return;
+        ended = false;
+        lastError = null;
         try
         {
             client = new RdpClientHost
@@ -236,13 +251,101 @@ internal sealed class RdpPane : Grid, IPaneContent
     }
 
     /// <summary>The user declined a prompt while resolving credentials.</summary>
-    public void Cancelled() => SetStatus("Cancelled");
+    public void Cancelled() => SetEnded("Cancelled");
 
     /// <summary>Credentials could not be resolved, or the control could not start.</summary>
     public void Failed(string message)
     {
         host.Visibility = Visibility.Collapsed;
-        SetStatus(message);
+        SetEnded(message);
+    }
+
+    /// <summary>
+    /// Ends the session as it is, without closing the pane, so that
+    /// <see cref="Start"/> can be called again as when the pane was opened.
+    /// <paramref name="saved"/> is the connection as it is saved now. The
+    /// new session gets a control of its own: the one that is there holds
+    /// the old session's settings and password.
+    /// </summary>
+    public void PrepareToReconnect(Connection saved)
+    {
+        if (terminated) return;
+        if (isLive) Log.Info($"rdp: closing the session to connect again ({Connection.Name})");
+        TraceEnd("session: closed from here, to connect again");
+        Connection = saved;
+        if (title != saved.Name)
+        {
+            title = saved.Name;
+            TitleChanged?.Invoke();
+        }
+        RetireControl();
+        host = NewHost();
+        remoteSize = null;
+        asked = default;
+        shrinking = false;
+        resizeAttempts = 0;
+        lastError = null;
+        ended = false;
+        SetLive(false);
+        SetStatus($"Resolving credentials for {saved.Name}…");
+        // Not live and not over: on its way up, and greyed out in the menu until it is one or the other.
+        StateChanged?.Invoke();
+    }
+
+    /// <summary>A place for a control: out of sight until a session shows a desktop in it.</summary>
+    private WindowsFormsHost NewHost()
+    {
+        var fresh = new WindowsFormsHost { Visibility = Visibility.Collapsed, Background = Brushes.Black };
+        // Under the status text, which is the pane's other child.
+        Children.Insert(0, fresh);
+        return fresh;
+    }
+
+    /// <summary>
+    /// Ends whatever session the control has and takes the control away,
+    /// with its window. Nothing of it reaches the pane afterwards: its
+    /// events are cut off here, at once, and the control is destroyed a
+    /// moment later, when it has had the time to finish disconnecting.
+    /// What the control held (the password it connected with) goes with it.
+    /// </summary>
+    private void RetireControl()
+    {
+        resizeTimer.Stop();
+        clipboardTimer.Stop();
+        clipboard?.Dispose();
+        clipboard = null;
+        events?.Silence();
+        try
+        {
+            if (control is not null && (short)control.Connected != 0) control.Disconnect();
+        }
+        catch (Exception e)
+        {
+            Log.Warn($"rdp: disconnect failed ({Connection.Name}): {e.Message}");
+        }
+        var doomedCookie = cookie;
+        var doomedClient = client;
+        var doomedHost = host;
+        cookie = null;
+        client = null;
+        control = null;
+        events = null;
+        doomedHost.Visibility = Visibility.Collapsed;
+        Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                doomedCookie?.Disconnect();
+                doomedHost.Child = null;
+                doomedClient?.Dispose();
+                Children.Remove(doomedHost);
+                doomedHost.Dispose();
+            }
+            catch (Exception e)
+            {
+                Log.Warn($"rdp: closing the control failed: {e.Message}");
+            }
+        }, DispatcherPriority.Background);
     }
 
     public void FocusSession()
@@ -266,42 +369,8 @@ internal sealed class RdpPane : Grid, IPaneContent
         clipboardTimer.Stop();
         LiveResize.Ended -= OnLiveResizeEnded;
         SetLive(false);
-        clipboard?.Dispose();
-        clipboard = null;
         TraceEnd("session: closed from here");
-        try
-        {
-            if (control is not null && (short)control.Connected != 0)
-            {
-                closing = true;
-                control.Disconnect();
-            }
-        }
-        catch (Exception e)
-        {
-            Log.Warn($"rdp: disconnect failed ({Connection.Name}): {e.Message}");
-        }
-        // Let the control finish its disconnect before it is destroyed.
-        var doomedCookie = cookie;
-        var doomedClient = client;
-        var doomedHost = host;
-        cookie = null;
-        client = null;
-        control = null;
-        Dispatcher.BeginInvoke(() =>
-        {
-            try
-            {
-                doomedCookie?.Disconnect();
-                doomedHost.Child = null;
-                doomedClient?.Dispose();
-                doomedHost.Dispose();
-            }
-            catch (Exception e)
-            {
-                Log.Warn($"rdp: closing the control failed: {e.Message}");
-            }
-        }, DispatcherPriority.Background);
+        RetireControl();
     }
 
     /// <summary>Sets one of the control's extended settings; false (and a log line) when it does not take it.</summary>
@@ -625,17 +694,6 @@ internal sealed class RdpPane : Grid, IPaneContent
         Log.Info($"rdp: remote desktop is {width}x{height} ({Connection.Name})");
     }
 
-    // What the control reports when it disconnects (MSDN: IMsTscAxEvents::OnDisconnected).
-    private const int ReasonLocal = 1;
-    private const int ReasonRemoteByUser = 2;
-    private const int ReasonByServer = 3;
-
-    // ExtendedDisconnectReasonCode values that are an ordinary end of a session.
-    private const int ExtendedApiDisconnect = 1;
-    private const int ExtendedApiLogoff = 2;
-    private const int ExtendedRpcDisconnectByUser = 11;
-    private const int ExtendedLogoffByUser = 12;
-
     private void OnDisconnected(int reason)
     {
         var extended = 0;
@@ -662,23 +720,41 @@ internal sealed class RdpPane : Grid, IPaneContent
         // A number is all the log gets of why: the words come from the host.
         TraceEnd($"session: ended (reason {reason}, extended {extended})");
         host.Visibility = Visibility.Collapsed;
-        if (terminated || closing) return;
+        if (terminated) return;
 
-        // Sign-out, a disconnect chosen in the session, or closed from here:
-        // the pane goes with it. Anything else stays on screen to be read.
-        var clean = wasLive && (reason is ReasonLocal or ReasonRemoteByUser ||
-                                (reason == ReasonByServer && extended is ExtendedApiDisconnect or ExtendedApiLogoff
-                                     or ExtendedRpcDisconnectByUser or ExtendedLogoffByUser));
-        if (clean)
+        // Only an end that was meant takes the pane with it: a sign-out, or
+        // closed from here. Any other stays, with the reason, to be
+        // connected again: the host ended the session for a reason of its
+        // own, or the connection failed.
+        var kind = RdpEnd.Kind(reason, extended, wasLive);
+        if (kind == RdpEndKind.Meant)
         {
+            ended = true;
             SetStatus("Session ended");
             SessionEnded?.Invoke(true);
             return;
         }
-        var detail = !string.IsNullOrWhiteSpace(description) ? description.Trim()
-                   : lastError ?? $"The connection ended (code {reason}).";
-        SetStatus("Disconnected: " + detail);
+        var text = RdpEnd.Text(kind, description, lastError, reason);
+        // A reconnect finds the credentials again and makes a control of its
+        // own; the one that is over holds the password it connected with,
+        // and goes now.
+        RetireControl();
+        host = NewHost();
+        SetEnded(text);
         SessionEnded?.Invoke(false);
+    }
+
+    /// <summary>
+    /// The session is over and the pane stays, with what to say about it and
+    /// how to come back. (The Mac keeps the last picture of the desktop,
+    /// darkened, under the words. Here nothing can be drawn over the
+    /// control's window, so the pane is black.)
+    /// </summary>
+    private void SetEnded(string text)
+    {
+        ended = true;
+        SetStatus(PaneText.Ended(text));
+        StateChanged?.Invoke();
     }
 
     private void SetStatus(string text)

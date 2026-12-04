@@ -33,7 +33,8 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     private const string Host = "toolbox-terminal.example";
     private const string Origin = "https://" + Host + "/";
 
-    public Connection Connection { get; }
+    /// <summary>The connection as it was saved when the session was last started.</summary>
+    public Connection Connection { get; private set; }
 
     private readonly WebView2 web = new();
     private readonly TextBlock fallback = new();
@@ -50,6 +51,12 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     private bool pageReady;
     private bool startPending;
     private bool terminated;
+    /// <summary>
+    /// The session is over (it failed, was cut off, or never got its
+    /// credentials) and has not been started again.
+    /// </summary>
+    private bool ended;
+    /// <summary>The key's passphrase was asked for: the same session is tried once more with it.</summary>
     private bool reconnectPending;
     private bool askedForPassphrase;
 
@@ -65,10 +72,17 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     /// </summary>
     public string TabTitle => Connection.Name;
     public bool IsLive => isLive;
+    public bool CanReconnect => !terminated && (isLive || ended);
+
+    /// <summary>A remote desktop is still there after a reconnect; a shell is not.</summary>
+    public string? ReconnectWarning =>
+        isLive ? $"The shell on {Connection.Host} is ended, with whatever is running in it, and a new one is started." : null;
+
     public event Action? TitleChanged;
     public event Action? StateChanged;
     public event Action? FocusRequested;
     public event Action<bool>? SessionEnded;
+    public event Action? MenuRequested;
 
     /// <summary>
     /// Creates the pane in a "resolving" state; call <see cref="Start"/> once
@@ -106,6 +120,7 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     /// <summary>
     /// Begins the SSH session with resolved credentials. Ignored once the
     /// pane has been closed, so a slow prompt can't leave a zombie session.
+    /// Called again after <see cref="PrepareToReconnect"/>.
     /// </summary>
     public void Start(string user, SshAuth authentication)
     {
@@ -120,15 +135,45 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     /// <summary>The user declined a prompt while resolving credentials.</summary>
     public void Cancelled()
     {
-        Feed("\u001b[2m[Cancelled]\u001b[0m\r\n");
+        Feed($"\u001b[2m[Cancelled. {PaneText.ReconnectHint}]\u001b[0m\r\n");
         SetLive(false);
+        SetEnded(true);
     }
 
     /// <summary>Credentials could not be resolved.</summary>
     public void Failed(string message)
     {
-        Feed($"\u001b[31m{message}\u001b[0m\r\n");
+        Feed($"\u001b[31m{message}\u001b[0m\r\n\u001b[2m[{PaneText.ReconnectHint}]\u001b[0m\r\n");
         SetLive(false);
+        SetEnded(true);
+    }
+
+    /// <summary>
+    /// Ends the session as it is, without closing the pane, so that
+    /// <see cref="Start"/> can be called again as when the pane was opened.
+    /// <paramref name="saved"/> is the connection as it is saved now. What
+    /// is on screen stays, scrollback included.
+    /// </summary>
+    public void PrepareToReconnect(Connection saved)
+    {
+        if (terminated) return;
+        Connection = saved;
+        resizeTimer.Stop();
+        // Detached first, so that nothing of the old session arrives late.
+        bridge?.Detach();
+        bridge = null;
+        session?.Close();
+        session = null;
+        SetLive(false);
+        SetEnded(false);
+        reconnectPending = false;
+        askedForPassphrase = false;
+        startPending = false;
+        // Found again by whoever calls Start, as on a first connect.
+        auth = null;
+        username = saved.Username;
+        SetTitle(saved.Name);
+        Feed(Tidy + "\r\n\u001b[2m[Reconnecting]\u001b[0m\r\n");
     }
 
     public void FocusSession()
@@ -287,6 +332,10 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
                 case "link":
                     OpenLink(message.GetProperty("d").GetString());
                     break;
+                case "menu":
+                    // A right-click in the page while the session is over (the page only says so then).
+                    if (ended) MenuRequested?.Invoke();
+                    break;
                 case "found":
                     Log.Info($"terminal: find ({Connection.Name}): match {message.GetProperty("index").GetInt32() + 1} of " +
                              $"{message.GetProperty("count").GetInt32()}, bar open: {message.GetProperty("open").GetBoolean()}");
@@ -352,6 +401,26 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
         catch (Exception e) { Log.Warn($"terminal: could not open the link: {e.Message}"); }
     }
 
+    /// <summary>
+    /// What a program in the session that is gone may have left switched on
+    /// in the terminal, switched off again before a new shell starts: the
+    /// other screen (with <c>?1047l</c>, not <c>?1049l</c>, which would also
+    /// put the cursor back where some program saved it), mouse reports,
+    /// bracketed paste, cursor and keypad modes, origin mode and a scroll
+    /// region (both between a saved and a restored cursor, because either
+    /// reset sends the cursor to the top left corner: the new shell would
+    /// write over the old text from the top), a hidden cursor, a
+    /// line-drawing character set, colours. Nothing that is on screen is
+    /// cleared, and no reset is sent that would empty the scrollback. The
+    /// sequence is fixed: nothing of the old session decides what is sent.
+    /// It is the Mac app's but for one thing: there origin mode is switched
+    /// off before the cursor is saved, which its terminal lets pass and
+    /// xterm.js answers by moving the cursor.
+    /// </summary>
+    internal const string Tidy =
+        "\u001b[?1047l\u001b[?1000l\u001b[?1002l\u001b[?1003l\u001b[?1006l\u001b[?2004l" +
+        "\u001b[?1l\u001b>\u001b7\u001b[?6l\u001b[r\u001b8\u001b[?7h\u001b[?25h\u001b(B\u000f\u001b[0m";
+
     private const int MaxTitleLength = 200;
 
     /// <summary>
@@ -385,12 +454,25 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
         StateChanged?.Invoke();
     }
 
+    /// <summary>
+    /// The session is over, or no longer is. The page is told: while it is
+    /// over, a right-click anywhere in the page asks for the pane's menu.
+    /// </summary>
+    private void SetEnded(bool value)
+    {
+        if (ended == value) return;
+        ended = value;
+        Post(value ? "{\"t\":\"over\",\"d\":true}" : "{\"t\":\"over\",\"d\":false}");
+        StateChanged?.Invoke();
+    }
+
     // ----- Session lifecycle -----
 
     private void Connect()
     {
         if (auth is null || terminated) return;
         SetLive(false);
+        SetEnded(false);
         Feed($"\u001b[2mConnecting to {username}@{Connection.Host}:{Connection.Port}…\u001b[0m\r\n");
         var listener = new SessionBridge(this);
         bridge = listener;
@@ -442,17 +524,16 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
             reconnectPending = false;
             Connect();
         }
-        else if (clean)
-        {
-            Log.Info($"ssh: session ended ({Connection.Name})");
-            Feed("\r\n\u001b[2m[Session ended]\u001b[0m\r\n");
-            SessionEnded?.Invoke(true);
-        }
         else
         {
-            Log.Info($"ssh: disconnected ({Connection.Name})");
-            Feed("\r\n\u001b[2m[Disconnected]\u001b[0m\r\n");
-            SessionEnded?.Invoke(false);
+            // A reconnect finds the credentials again; a pane whose session
+            // is over holds none.
+            auth = null;
+            Log.Info(clean ? $"ssh: session ended ({Connection.Name})" : $"ssh: disconnected ({Connection.Name})");
+            var note = clean ? "Session ended" : $"Disconnected. {PaneText.ReconnectHint}";
+            Feed($"\r\n\u001b[2m[{note}]\u001b[0m\r\n");
+            SetEnded(true);
+            SessionEnded?.Invoke(clean);
         }
     }
 
