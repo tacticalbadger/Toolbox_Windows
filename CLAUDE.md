@@ -1683,10 +1683,14 @@ same on its list).
 As of 2026-12-04, on `main`. **Version 0.5.0**: the Mac's 0.6.1 brought
 over (owner, quoted under Decisions): a session can be reconnected where
 it is, an end nobody meant keeps its pane, and a tab taken out of the
-row is a window of its sessions only. **This commit is the change set.
-The release is built and published from it, and the commit after this
-one records how that went**; if that commit is missing, `git ls-remote
---tags origin` and the Releases page say whether v0.5.0 is out.
+row is a window of its sessions only. **Released: v0.5.0 (build 19)**,
+https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.5.0,
+the tag on `7a9adbd`: for each of win-arm64 and win-x64 an installer, a
+disc image and the zip, with `SHA256SUMS`, `update.json` and
+`update.json.sig`. How the release went is after the change set. The
+commit after the tag is this record and nothing else. **Nothing in
+0.5.0 has been tried against a real host, and it is what installed
+copies are now offered.**
 
 **The 0.5.0 change set.**
 
@@ -1761,8 +1765,52 @@ against the fixture and the local servers (how each is done is under
 shell wrote over the old text from the top of the terminal (see the
 invariant). The log had read as a pass.
 
-What this did on the owner's desktop: test windows of Toolbox came up
-and went some fifteen times; the real mouse was moved and pressed about
+**How the 0.5.0 release went** (2026-12-04, from the dev PC).
+
+- The commit is `7a9adbd`, the 19th, pushed before anything was
+  packaged (`git fetch origin` first: nothing was waiting). Both
+  packages are build 19; the feed is signed with the key the app trusts
+  (`update-key.ps1 check`). Packaging both took two and a half minutes.
+- **On both packages, before anything was sent** (x64 under
+  emulation): `check-disc.ps1`, 16 checks each. `check-installer.ps1
+  -Twin`, 29 checks each: the installed twin updating itself from the
+  signed feed, a clean uninstall, the real copy's entry and shortcut
+  not moved. Each packaged build against the fixture and the local
+  servers, one run with everything new in it: three sessions in tabs,
+  the SSH one taken out as a window of its own, its server stopped
+  under it and the remote desktop ended by its host, both "over" with
+  the pane's menu (the window's with Move Window Back to Tabs in it),
+  all three reconnected, the file browser back in `/docs`, the window
+  put back among the tabs, and out through its own Quit question with
+  no process left. `update-rehearsal.ps1` on the dev build of the same
+  commit, 17 checks.
+- **Published** with `tools\publish.ps1` after a dry run that would
+  refuse nothing: a draft for `v0.5.0`, nine files, published under its
+  tag. Nine minutes by a stopwatch, and for once no upload broke off.
+- **Read back from GitHub with no credential**: `releases/latest` is
+  `v0.5.0`, "Toolbox 0.5.0", not a draft; the tag is on `7a9adbd`; the
+  SHA-256 and the length GitHub gives for each of the nine files are
+  the local file's; the notes arrived as written; and
+  `releases/latest/download/update.json` serves the feed that was
+  built. No tag but `v0.5.0` was made.
+- **Then copies took the published update**
+  (`check-published-update.ps1`, 8 checks each time, both processors):
+  `-From 0.4.1`, `-From 0.4.0`, `-From 0.3.1` and `-From 0.3.0`. Each
+  released zip, unpacked and unchanged, against the fixture, found
+  0.5.0 on GitHub, fetched it over HTTPS, checked it against the signed
+  feed, installed itself, came back as 0.5.0 (build 19), file for file
+  the folder the release was made from, and was offered nothing when
+  it looked again.
+- The packages of 0.5.0 and of every earlier version are still in
+  `build\release` on the dev PC, with the fixture and the dev build.
+
+What this did on the owner's desktop, before the commit and after: test
+windows of Toolbox came up and went some sixty times in all (every
+update check starts a copy two or three times); the desktop's icons
+blinked each time a copy updated itself or a twin was installed or
+removed, some fifteen times; "Toolbox Installer Test" stood in the
+Start menu and under Installed apps for under a minute, twice; two disc
+images were mounted and ejected. Before the commit: the real mouse was moved and pressed about
 ten times, always on a test window (two right-clicks, a few clicks into
 terminals, two drags), and short test phrases and three shortcuts were
 typed into test terminals (one phrase went into the test remote
@@ -1778,6 +1826,9 @@ count 0) to a test server that was started without `--paste` and asked
 for nothing. No Toolbox of the owner's was running.
 
 For the owner, new with 0.5.0:
+- **The copy installed on this PC** is offered 0.5.0 at its daily look,
+  or at once under Help ▸ Check for Updates…, whichever version it is
+  at (0.3.0 and everything since were seen to take it).
 - **The first thing to hear about**: after a lock, an idle timeout,
   Disconnect from the Start menu and a sign-out on a real host, does
   the tab stay or close, what does the pane say, and does Reconnect
