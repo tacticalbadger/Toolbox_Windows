@@ -162,7 +162,7 @@ $Repo = $Matches[2]
 # ----- The notes -----
 
 $notes = @"
-Toolbox is a Windows client for SSH, RDP and file transfer, with split panes, workspace tabs, a credential vault and 1Password and Active Directory integration.
+Toolbox is a Windows client for SSH, RDP and file transfer, with sessions in tabs and split panes, a credential vault and 1Password and Active Directory integration.
 
 ## Install
 

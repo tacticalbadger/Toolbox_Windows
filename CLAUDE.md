@@ -496,7 +496,8 @@ Things that bite on this machine:
 - **Toolbox is installed on this PC for the account, and the owner uses
   it while a session works** (their own copy in
   `%LOCALAPPDATA%\Programs\Toolbox`: 0.3.1 on 2026-12-02, 0.4.0 and
-  running, with a message box open, on 2026-12-03).
+  running, with a message box open, on 2026-12-03, 0.5.0 and not
+  running on 2026-12-09).
   `check-installer.ps1` therefore refuses here, as it is meant to, and
   runs with `-Twin` (see "End-to-end checks"). A test instance is one
   started from `build\`;
@@ -2057,10 +2058,16 @@ As of 2026-12-09, on `main`. **Version 0.6.3**, the Mac's number: the
 Mac's 0.6.2 and 0.6.3 brought over (owner, quoted under Decisions).
 Every session is a tab, every pane has tabs of its own and nothing else
 above a session, a tab is dragged to split the window, the toolbar has a
-search field, and a second workspace is a second window. **Not released
-yet as this is written**: this commit is the change set, and the release
-is made from it (the record follows in the next commit). **Nothing in it
-has been tried against a real host or dragged by a hand.**
+search field, and a second workspace is a second window. **Released:
+v0.6.3 (build 21)**,
+https://github.com/tacticalbadger/Toolbox_Windows/releases/tag/v0.6.3,
+the tag on `2a288c8`: for each of win-arm64 and win-x64 an installer, a
+disc image and the zip, with `SHA256SUMS`, `update.json` and
+`update.json.sig`. How the release went is after the change set. The
+commit after the tag is this record and one line of `publish.ps1`'s
+standard text (it still said "workspace tabs"). **Nothing in 0.6.3 has
+been tried against a real host or dragged by a hand, and it is what
+installed copies are now offered.**
 
 **The 0.6.3 change set.** The core is untouched (45 Rust tests, as
 before).
@@ -2174,6 +2181,93 @@ the keyboard offered what it held to a test server that asks for
 nothing. No Toolbox of the owner's was running, and every test copy was
 closed through its own Exit or replaced by the next launch (none with a
 local terminal in it).
+
+**How the 0.6.3 release went** (2026-12-09, from the dev PC).
+
+- The commit is `2a288c8`, the 21st, pushed before anything was
+  packaged (`git fetch origin` first: nothing was waiting). Both
+  packages are build 21; the feed is signed with the key the app trusts
+  (`update-key.ps1 check`). Packaging both took two minutes.
+- **On both packages, before anything was sent** (x64 under
+  emulation): `check-disc.ps1`, 16 checks each. `check-installer.ps1
+  -Twin`, 29 checks each, with the owner's installed 0.5.0 not moved.
+  Each packaged build against the fixture and the local servers, one
+  run with what is new in it: three sessions as three tabs, a row of
+  three panes built by dropping on the last pane's edge (317, 317, 316),
+  the SSH server stopped under its session and the remote desktop ended
+  by its host, both "over" with the tab's menu and both reconnected,
+  the file browser reconnected, a tab made a window by the Window menu
+  and brought back by it, and out through File ▸ Exit. **The released
+  0.5.0 zip of each processor**, unpacked and unchanged, took build 21
+  from `build\release` as its feed, installed itself, came back as
+  0.6.3.21, file for file the package's folder (273 and 274 files), and
+  closed when its window was asked to. `update-rehearsal.ps1` on the dev
+  build of the same code, 17 checks.
+- The first x64 run of the packaged build told nothing about the
+  remote desktop's end: under emulation the certificate warning comes
+  up later than the three seconds the scratch script allowed, so the
+  session connected only at the second answer. The script was made to
+  wait for the warning and the run repeated, whole. A check that
+  answers that warning has to wait for it, not for a number of seconds.
+- **Published** with `tools\publish.ps1` after a dry run that would
+  refuse nothing: a draft for `v0.6.3`, nine files, published under its
+  tag. Fourteen minutes by a stopwatch. Two uploads broke off (both
+  disc images, as nearly every time) and the script sent each again in
+  the same run.
+- **Read back from GitHub with no credential**: `releases/latest` is
+  `v0.6.3`, "Toolbox 0.6.3", not a draft; the tag is on `2a288c8`; the
+  SHA-256 and the length GitHub gives for each of the nine files are
+  the local file's; the notes arrived as written; and
+  `releases/latest/download/update.json` serves the feed that was
+  built. No tag but `v0.6.3` was made.
+- **Then copies took the published update**
+  (`check-published-update.ps1`, 8 checks each time, both processors):
+  `-From 0.5.0`, `-From 0.4.1`, `-From 0.4.0`, `-From 0.3.1` and `-From
+  0.3.0`. Each released zip, unpacked and unchanged, against the
+  fixture, found 0.6.3 on GitHub, fetched it over HTTPS, checked it
+  against the signed feed, installed itself, came back as 0.6.3 (build
+  21), file for file the folder the release was made from, and was
+  offered nothing when it looked again.
+- The packages of 0.6.3 and of every earlier version are still in
+  `build\release` on the dev PC, with the fixture and the dev build. The
+  scratch scripts of this run (the packaged build's run, the update
+  from the local feed, a drag held in mid-air, closing and resizing a
+  test window by its handle) were written in the session's scratch
+  folder and are not in the repository, like the Mac's.
+
+What the release run added on the owner's desktop: test windows of
+Toolbox came up and went some fifty more times (every update check
+starts a copy two or three times); the desktop's icons blinked each
+time a copy updated itself or a twin was installed or removed; "Toolbox
+Installer Test" stood in the Start menu and under Installed apps for
+under a minute, twice; two disc images were mounted and ejected.
+Nothing was typed or clicked in this part.
+
+For the owner, new with 0.6.3:
+- **The copy installed on this PC is 0.5.0** and is offered 0.6.3 at
+  its daily look, or at once under Help ▸ Check for Updates…. After the
+  update there is no row of workspace tabs and no bar above a session
+  any more: sessions are tabs, as on the Mac.
+- **"The same build as macOS" was read as the version number**: 0.6.3,
+  with this repository's own build number (21; the Mac's 0.6.3 is its
+  build 37). If the build numbers were meant to match too, say so: that
+  needs another way of counting builds here, and the updater goes by
+  that number.
+- **The first things to try with a hand**: drag a tab onto the right
+  half of a remote desktop to put two side by side, drag one out of the
+  window and back, and resize the window with two or three remote
+  desktops in a row. No hand has dragged a tab yet, and no real host
+  has been asked for several new sizes at once.
+- If your screen is at 200 % again: the same drags, since where a drop
+  lands was only ever worked out at 100 %.
+- Ctrl+Shift+T no longer does anything (it made a workspace tab);
+  Ctrl+Tab goes through the tabs of the pane you are in; Alt+Shift+N
+  opens a second workspace window.
+- Still open from before: the duplicate 0.3.1 release under a wrong tag
+  (yours to delete), a backup of the update key, Inno Setup's licence
+  question, the password fallback of the owner check, a code-signing
+  certificate, the clock on this PC, and everything 0.5.0 asked to hear
+  about from a real host (which ends keep a tab).
 
 **Before it, version 0.5.0** (2026-12-04): the Mac's 0.6.1 brought
 over (owner, quoted under Decisions): a session can be reconnected where
