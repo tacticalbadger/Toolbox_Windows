@@ -196,45 +196,68 @@ public class ReconnectTests
         Assert.DoesNotContain(sequence, TerminalPane.Tidy);
 }
 
-/// <summary>The menu of the strip above a session, which a right-click in a pane whose session is over brings up too.</summary>
-public class PaneMenuTests
+/// <summary>The menu of a tab, which a right-click in a session that is over brings up too.</summary>
+public class TabMenuTests
 {
-    private static string Menu(bool hasConnection = true, bool canReconnect = true, int panes = 1,
-                               string[]? otherWorkspaces = null, bool ownWindow = false) =>
-        PaneMenuPlan.Describe(PaneMenuPlan.For(hasConnection, canReconnect, panes, otherWorkspaces ?? [], ownWindow));
+    private static string Menu(bool hasConnection = true, bool canReconnect = true, int tabsInPane = 1, bool standsAlone = false,
+                               int tabsInWindow = 1, string[]? otherWorkspaces = null, bool canRejoin = false) =>
+        TabMenuPlan.Describe(TabMenuPlan.For(hasConnection, canReconnect, tabsInPane, standsAlone, tabsInWindow,
+                                             otherWorkspaces ?? [], canRejoin));
 
     [Fact]
     public void ASessionOpenedFromAConnectionStartsWithReconnect() =>
-        Assert.Equal("[Reconnect, |, Close Pane]", Menu());
+        Assert.Equal("[Reconnect, |, Rename Tab…, |, Move to New Pane on the Right (off), Move to New Pane Below (off), " +
+                     "Move to New Window, |, Close Tab]", Menu());
 
     [Fact]
     public void ReconnectIsOffWhileASessionIsOnItsWayUp() =>
-        Assert.Equal("[Reconnect (off), |, Close Pane]", Menu(canReconnect: false));
+        Assert.StartsWith("[Reconnect (off), |, Rename Tab…", Menu(canReconnect: false));
 
     [Fact]
     public void ATerminalOnThisPcHasNoReconnect() =>
-        Assert.Equal("[Close Pane]", Menu(hasConnection: false, canReconnect: false));
+        Assert.StartsWith("[Rename Tab…, |, ", Menu(hasConnection: false, canReconnect: false));
 
     [Fact]
-    public void ASessionThatSharesItsWorkspaceCanMoveToOneOfItsOwn() =>
-        Assert.Equal("[Reconnect, |, Move to New Workspace, |, Close Pane]", Menu(panes: 2));
+    public void ATabAmongOthersCanMoveToAPaneOfItsOwn() =>
+        Assert.Contains("Move to New Pane on the Right, Move to New Pane Below, Move to New Window", Menu(tabsInPane: 2, tabsInWindow: 2));
+
+    [Fact]
+    public void APanesOnlyTabCannot_NothingWouldBeLeftBesideTheNewPane() =>
+        Assert.Contains("Move to New Pane on the Right (off), Move to New Pane Below (off)", Menu(tabsInPane: 1, tabsInWindow: 4));
 
     [Fact]
     public void OtherWorkspacesAreOfferedByName()
     {
-        var entries = PaneMenuPlan.For(true, true, 1, ["db02", "Workspace 3"], false);
-        Assert.Equal("[Reconnect, |, Move to Workspace, |, Close Pane]", PaneMenuPlan.Describe(entries));
-        Assert.Equal(["db02", "Workspace 3"], entries.Single(e => e.Command == PaneCommand.MoveToWorkspace).Targets);
+        var entries = TabMenuPlan.For(true, true, 1, false, 1, ["db02", "Toolbox"], false);
+        Assert.Contains("Move to New Window, Move to Workspace, |, Close Tab]", TabMenuPlan.Describe(entries));
+        Assert.Equal(["db02", "Toolbox"], entries.Single(e => e.Command == TabCommand.MoveToWorkspace).Targets);
     }
 
     [Fact]
-    public void AWindowOfItsOwnOffersTheWayBackToTheTabs() =>
-        Assert.Equal("[Reconnect, |, Move Window Back to Tabs, |, Close Pane]", Menu(ownWindow: true));
+    public void AWindowOfItsSessionOnlyOffersTheWayBackAndItsSidebar() =>
+        Assert.Equal("[Reconnect, |, Rename Tab…, |, Move to New Pane on the Right (off), Move to New Pane Below (off), " +
+                     "Move to New Window (off), Move Window Back to Tabs, Show Sidebar, |, Close Tab]",
+                     Menu(standsAlone: true, otherWorkspaces: ["Toolbox"], canRejoin: true));
 
     [Fact]
-    public void TheWholeMenuInOrder() =>
-        Assert.Equal("[Move to New Workspace, Move to Workspace, Move Window Back to Tabs, |, Close Pane]",
-                     Menu(hasConnection: false, canReconnect: false, panes: 3, otherWorkspaces: ["a"], ownWindow: true));
+    public void WithNoWorkspaceToGoBackToThereIsStillTheSidebar()
+    {
+        var menu = Menu(standsAlone: true);
+        Assert.DoesNotContain("Move Window Back to Tabs", menu);
+        Assert.Contains("Move to New Window (off), Show Sidebar, |, Close Tab]", menu);
+    }
+
+    [Fact]
+    public void AWholeWorkspaceHasItsSidebarAlready() =>
+        Assert.DoesNotContain("Show Sidebar", Menu(otherWorkspaces: ["a"]));
+
+    [Fact]
+    public void ASeparatorIsAThingOfItsOwn()
+    {
+        var entries = TabMenuPlan.For(false, false, 1, false, 1, [], false);
+        Assert.Null(entries[1].Command);
+        Assert.Equal(TabCommand.CloseTab, entries[^1].Command);
+    }
 }
 
 /// <summary>A file browser that is connected again.</summary>

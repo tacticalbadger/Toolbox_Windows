@@ -14,10 +14,16 @@
     one.
 
     App arguments: --connect <id>, --files <id>, --local-terminal (all
-    repeatable), --local-terminal-profile <name>, --expand-all, --demo-move,
-    --demo-merge, --demo-select-tab <n>, --demo-close, --demo-split,
+    repeatable), --local-terminal-profile <name>, --expand-all,
+    --demo-drop <tab number or connection id> <pane> <left|right|top|bottom|center|strip>
+    (repeatable), --demo-drag-out <n>, --demo-split, --demo-select-tab <n>
+    (--demo-select-tab-stay), --demo-next-tab, --demo-close-tab <n>,
+    --demo-close, --demo-new-workspace, --demo-move-tab <n>,
+    --demo-search <text> (--demo-search-open), --demo-detach-tab <n>,
+    --demo-terminal-from <n>, --demo-toggle-sidebar <n>,
+    --demo-rejoin-tabs <n>, --demo-window-size <width> <height>,
     --demo-find <text>, --demo-reconnect <secs>, --demo-files-open <name>,
-    --demo-detach-tab <n>, --demo-rejoin-tabs <n>, --edit-connection <id|new>,
+    --edit-connection <id|new>,
     --edit-credential <id|new>, --edit-provider <id|new>,
     --set-folder-credential <path>, --demo-credential-search <text>,
     --demo-provider-account <provider-id>,

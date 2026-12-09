@@ -1129,3 +1129,102 @@ the connection, and reaches the control as a broken connection with the
 host's reason beside it. That a reconnect to a locked host lands on the
 desktop. The owner check asked before a reconnect with the vault locked
 (the fixture has it off, and a session cannot answer it).
+
+## Addendum — 2026-12-09: Toolbox 0.6.3 (sessions as tabs of a pane; a tab dragged to split; several workspace windows)
+
+The Mac's 0.6.2 and 0.6.3 brought over: every session is a tab, every pane
+has a strip of tabs of its own, a dragged tab splits the window, the
+toolbar has a search field, and a second workspace is a second window.
+Nothing about how a session connects, where a secret is kept or what a
+host is told has changed; the core is untouched. What changed is where
+sessions are on screen, and four things follow from that which concern
+this review.
+
+### Sessions that share a place
+
+The sessions of all tabs of a pane are in the pane at once, one over the
+other, and all but one are hidden. A hidden session goes on running and
+is laid out at its pane's size.
+
+- *The keyboard does not stay behind in a session nobody sees.* When a
+  tab is shown, the keyboard goes to its session if the tab was asked for,
+  and also if the keyboard was in the session that stops showing
+  (`PaneView.Select`). Without the second half a password typed after a
+  tab change could go to the session behind. A session whose window is
+  another program's (a local terminal) says for itself whether it has the
+  keyboard (`IPaneContent.HasKeyboard`), since WPF does not see it there.
+- *A session that goes away by itself does not move the keyboard while
+  something is typed elsewhere in the window* (the sidebar's filter, the
+  toolbar's search): `PaneView.Release` and `PaneContainer.KeyboardIsOurs`.
+  Checked: two shells logged out by themselves while "web" was typed into
+  the filter, and "web" is what the filter held.
+- *The clipboard goes to the remote desktop in use, as before.* A remote
+  desktop is offered this PC's clipboard only while its control has the
+  keyboard and its window is the active one. A desktop behind another tab
+  has neither: its control's window is hidden with it.
+- *A tab's name is not the host's to choose.* An SSH tab is named after
+  the connection; the title a remote shell sets is no longer shown
+  anywhere. A local terminal's tab carries Windows Terminal's window
+  title, cut and cleaned as before (`TerminalPane.CleanTitle`). The log's
+  `tabs:` line holds these names, as its line about workspace tabs did
+  since 0.3.0.
+
+### Several windows
+
+Every window of the app is now a workspace window: whole (menu, sidebar,
+toolbar, panes), or showing its sessions only when it was made from a tab
+taken out. File ▸ New Workspace opens a second whole one.
+
+- *Closing asks for what it closes.* A window's close button asks about
+  that window's sessions; the last window there is asks as quitting does,
+  because the app ends with it. File ▸ Exit and an update that restarts
+  the app ask once, for the sessions of every window, and then close all
+  of them (`MainWindow.Quit`, `ConfirmRestartForUpdate`, `CloseAllForUpdate`).
+  The app shuts down when its last window is gone and at no other time.
+- *A drop belongs to the window on top*, as since 0.5.0: which pane a
+  dragged tab or connection lands in is decided by the window that is on
+  top at that point. A tab can now go from one window to another; it is
+  found by its id among the app's own windows (`PaneContainer.TabFinder`)
+  and nowhere else. Nothing is put on the Windows clipboard or handed to
+  another program by a drag: drags are followed with the mouse captured,
+  not with Windows' drag and drop.
+- *A tab let go outside every window becomes a window; inside one,
+  nothing.* The test is against the rectangles of the app's own visible
+  windows. The small plate that follows the mouse and the highlight of a
+  drop are windows that never take the mouse or the keyboard.
+- *A prompt asked from the background* (a session that needs a password
+  while another program is in front) is shown over the workspace that was
+  in front last.
+
+### The search field
+
+The toolbar's field is the sidebar's filter a second time: it holds what
+the filter holds and sends nothing anywhere. Return in either field moves
+the keyboard into the list with the first connection found selected; a
+first Return never connects by itself.
+
+### The test tools
+
+The new launch aids (`--demo-drop`, `--demo-drag-out`, `--demo-search`,
+`--demo-new-workspace`, `--demo-move-tab`, `--demo-close-tab`,
+`--demo-next-tab`, `--demo-terminal-from`, `--demo-toggle-sidebar`,
+`--demo-window-size`) arrange tabs and windows and, where one names a
+connection, open it as `--connect` does. None writes to the store or the
+vault, types into a session or shows a secret, and none is needed outside
+a test run. `ui.ps1` describes an element before it invokes it.
+
+One check took two pictures of the screen itself, not of a window
+(`capture.ps1 -Screen`, to see a drag in mid-air): the test window was in
+front and each picture is of its rectangle, with a few pixels of whatever
+lay beside it at the edge. Both were deleted after they were looked at.
+
+### Not verified
+
+Anything against a real host; above all several remote desktops side by
+side, each asked for a new size when its pane changes size, and a remote
+desktop behind another tab while it is resized. The look in Windows'
+light mode (every picture was taken in dark mode). A display scaled to
+200 %, which the dev PC usually has and did not have on the day (drops
+and the place of a window made from a tab are worked out in device
+pixels). A drag made by a hand: the drags were real mouse input, made by
+the harness (press, 24 steps, release).

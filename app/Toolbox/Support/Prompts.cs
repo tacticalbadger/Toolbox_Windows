@@ -54,12 +54,15 @@ internal static class Prompts
     {
         var app = Application.Current;
         if (app is null) return null;
-        // The active window is the main one, or an editor already open on top of it.
+        // The active window is a workspace, or an editor already open on top of one.
         foreach (Window window in app.Windows)
         {
             if (window.IsVisible && window.IsActive) return window;
         }
-        return app.MainWindow is { IsVisible: true } main ? main : null;
+        // Asked from the background (a session that needs a password while
+        // another program is in front): the workspace that was in front last.
+        var workspace = MainWindow.FrontWhole ?? MainWindow.All.LastOrDefault();
+        return workspace is { IsVisible: true } ? workspace : null;
     }
 
     private readonly record struct Result(bool Accepted);

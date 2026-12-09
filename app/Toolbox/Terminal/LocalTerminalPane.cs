@@ -48,6 +48,10 @@ internal sealed class LocalTerminalPane : Grid, IPaneContent
     public Connection? Connection => null;
     public string Title => title;
     public bool IsLive => isLive;
+
+    /// <summary>WPF does not see the keyboard go into another program's window; the pane watches for it.</summary>
+    public bool HasKeyboard => isLive && (hadKeyboard || host.GuestHasFocus());
+
     public event Action? TitleChanged;
     public event Action? StateChanged;
     public event Action? FocusRequested;

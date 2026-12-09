@@ -17,8 +17,8 @@
         tools\e2e\ui.ps1 press  -Id <automationId>    a button of a system dialog, by window message
                                                        (-Id 14004 is "Yes" in the RDP certificate warning)
         tools\e2e\ui.ps1 click  -Id ... | -Name ... [-Right] [-Double]  real mouse click on its centre
-        tools\e2e\ui.ps1 clickat -X <px> -Y <px> [-Right] [-Double]      relative to the main window
-        tools\e2e\ui.ps1 drag    -X <px> -Y <px> -ToX <px> -ToY <px>      relative to the main window
+        tools\e2e\ui.ps1 clickat -X <px> -Y <px> [-Right] [-Double]      relative to the first workspace window
+        tools\e2e\ui.ps1 drag    -X <px> -Y <px> -ToX <px> -ToY <px>      relative to the first workspace window
         tools\e2e\ui.ps1 keys    -Keys '<SendKeys syntax>'               e.g. '^+{]}' for Ctrl+Shift+]
         tools\e2e\ui.ps1 text    -Text 'echo hello'                      typed literally
         tools\e2e\ui.ps1 cursor  -Id ... [-X <percent across>] [-Y <percent down>]
@@ -113,9 +113,10 @@ function Get-AppWindows {
 }
 
 function Get-MainWindow {
-    # The app's own window, by its id. A workspace that was taken out of the
-    # tab row is a window too ("WorkspaceWindow"), and Windows' idea of a
-    # program's main window is whichever of them is on top.
+    # A workspace window of the app, by its id: the first there is. A tab
+    # that was taken out of every window is a window too ("WorkspaceWindow",
+    # its session only), and Windows' idea of a program's main window is
+    # whichever of them is on top.
     foreach ($window in @(Get-AppWindows)) {
         try {
             if ($window.Current.AutomationId -eq 'MainWindow' -and $window.Current.NativeWindowHandle -ne 0) {
@@ -206,8 +207,9 @@ function Test-Foreground {
     return ($processIds -contains $frontProcess) -or ($hosts -contains $frontProcess)
 }
 
-# The window of the app an element is in, when that is the app's own window
-# or a workspace's (zero for a dialog or a menu, which are left as they are).
+# The window of the app an element is in, when that is a workspace window,
+# whole or of its session only (zero for a dialog or a menu, which are left
+# as they are).
 function Get-SessionWindowOf($element) {
     $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
     $current = $element
@@ -224,8 +226,8 @@ function Get-SessionWindowOf($element) {
 }
 
 # Brings the app to the front. With a window named (the one an element to be
-# clicked is in), that window: a workspace taken out of the tab row is a
-# window of its own, and may lie under the app's.
+# clicked is in), that window: the app can have several, and one may lie
+# under another.
 function Set-Foreground([IntPtr]$Window = [IntPtr]::Zero) {
     if ($Window -ne [IntPtr]::Zero) {
         if ([ToolboxE2E.Input]::GetForegroundWindow() -eq $Window) { return }
@@ -282,6 +284,8 @@ switch ($Action) {
     'find' { Write-Host (Describe (Find-Element)) }
     'invoke' {
         $element = Find-Element
+        # Described first: what is invoked may close its window, or the app.
+        $what = Describe $element
         $pattern = $null
         if ($element.TryGetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern, [ref]$pattern)) {
             $pattern.Invoke()
@@ -295,8 +299,8 @@ switch ($Action) {
         elseif ($element.TryGetCurrentPattern([System.Windows.Automation.ExpandCollapsePattern]::Pattern, [ref]$pattern)) {
             $pattern.Expand()
         }
-        else { throw "nothing to invoke on: $(Describe $element)" }
-        Write-Host "invoked: $(Describe $element)"
+        else { throw "nothing to invoke on: $what" }
+        Write-Host "invoked: $what"
     }
     'expand' {
         $element = Find-Element

@@ -8,9 +8,11 @@ using System.Windows.Media;
 namespace Toolbox.Workspaces;
 
 /// <summary>
-/// Owns the pane tree of one workspace and lays its panes out. The panes are
-/// direct children positioned from the tree, so rearranging the layout moves
-/// rectangles around and never re-parents a running session.
+/// Owns a workspace's layout: the tree of panes and the views that show it.
+/// Every pane has tabs of its own (see <see cref="PaneView"/>); this is where
+/// a tab that is dropped somewhere gets to where it was dropped. The panes
+/// are direct children positioned from the tree, so rearranging the layout
+/// moves rectangles around and never re-parents a pane.
 /// </summary>
 internal sealed class PaneContainer : Panel, IDragTarget
 {
@@ -20,22 +22,38 @@ internal sealed class PaneContainer : Panel, IDragTarget
     private readonly List<PaneSlot> paneSlots = [];
     private readonly List<DividerSlot> dividerSlots = [];
     private readonly DropHighlight highlight = new();
+    private PaneView? markedStrip;
     private Guid focusedId;
+    private bool disposed;
 
     /// <summary>Raised when panes come, go, move or change focus.</summary>
     public event Action? LayoutChanged;
 
-    /// <summary>A session came, went, or changed its title.</summary>
+    /// <summary>A tab came, went, was shown or moved, or a session changed its title or started or stopped running.</summary>
     public event Action? ContentChanged;
 
-    /// <summary>The workspace's last pane was closed or moved away: nothing is left in it.</summary>
+    /// <summary>The last tab of the workspace's only pane was closed or moved away: nothing is left in it.</summary>
     public event Action? Emptied;
 
-    /// <summary>Opens a connection in a pane chosen by a drop.</summary>
+    /// <summary>A tab's × was pressed.</summary>
+    public event Action<PaneView, SessionTab>? CloseTabRequested;
+
+    public event Action<SessionTab>? RenameTabRequested;
+
+    /// <summary>Opens a connection as a tab of a pane chosen by a drop.</summary>
     public Action<Connection, PaneView>? OpenConnection { get; set; }
 
-    /// <summary>Builds the header context menu for a pane.</summary>
-    public Func<PaneView, ContextMenu?>? ContextMenuProvider { get; set; }
+    /// <summary>Builds the menu of a tab: what a right-click on it brings up, and one anywhere in its session once that is over.</summary>
+    public Func<PaneView, SessionTab, ContextMenu?>? TabMenuProvider { get; set; }
+
+    /// <summary>A tab of this layout was dragged out of every window of the app, to that place of the screen (device pixels).</summary>
+    public Action<SessionTab, Point>? DetachTab { get; set; }
+
+    /// <summary>
+    /// Finds a tab wherever it is, in this workspace or another: a tab can
+    /// be dragged from one window into another. Told by the windows.
+    /// </summary>
+    public static Func<Guid, (PaneContainer Layout, PaneView Pane, SessionTab Tab)?>? TabFinder { get; set; }
 
     public PaneContainer()
     {
@@ -47,27 +65,42 @@ internal sealed class PaneContainer : Panel, IDragTarget
         AddPane(id);
         Rebuild();
 
-        // Both come again when the workspace moves to a window of its own, or
-        // back among the tabs: the panes are then part of another window.
         Loaded += (_, _) =>
         {
+            if (disposed) return;
             DragController.Register(this);
             ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
             ComponentDispatcher.ThreadFilterMessage += OnThreadMessage;
         };
-        Unloaded += (_, _) =>
-        {
-            DragController.Unregister(this);
-            ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
-            highlight.Close();
-        };
+        Unloaded += (_, _) => Detach();
+    }
+
+    /// <summary>The layout's window is gone: it takes no more drops and watches no more clicks.</summary>
+    public void Dispose()
+    {
+        disposed = true;
+        Detach();
+    }
+
+    private void Detach()
+    {
+        DragController.Unregister(this);
+        ComponentDispatcher.ThreadFilterMessage -= OnThreadMessage;
+        highlight.Close();
     }
 
     public PaneTree Tree => tree;
 
     public int PaneCount => panes.Count;
 
+    /// <summary>The panes, in the order of the layout.</summary>
     public IEnumerable<PaneView> Panes => tree.Leaves.Select(id => panes[id]);
+
+    /// <summary>Every tab of every pane, in the order of the layout.</summary>
+    public IReadOnlyList<SessionTab> Tabs => Panes.SelectMany(p => p.Tabs).ToList();
+
+    /// <summary>Every session of every pane, showing or not.</summary>
+    public IReadOnlyList<IPaneContent> Contents => Tabs.Select(t => t.Content).ToList();
 
     /// <summary>
     /// The focused pane. Focus is repaired if it points at a pane that is
@@ -87,23 +120,13 @@ internal sealed class PaneContainer : Panel, IDragTarget
     /// Sessions that closing the workspace would interrupt (an idle local
     /// shell is live, but nothing is lost by closing it).
     /// </summary>
-    public int SessionsToWarnAbout => panes.Values.Count(p => p.Content?.CloseWarning is not null);
+    public int SessionsToWarnAbout => Contents.Count(c => c.CloseWarning is not null);
 
-    /// <summary>The sessions, in the order of the layout.</summary>
-    public IReadOnlyList<IPaneContent> Contents =>
-        tree.Leaves.Select(id => panes[id].Content).OfType<IPaneContent>().ToList();
+    /// <summary>Whether a pane is one of this layout's.</summary>
+    public bool Owns(PaneView pane) => panes.TryGetValue(pane.Id, out var mine) && ReferenceEquals(mine, pane);
 
-    /// <summary>A pane with nothing in it, the focused one first.</summary>
-    public PaneView? EmptyPane =>
-        FocusedPane.Content is null ? FocusedPane : Panes.FirstOrDefault(p => p.Content is null);
-
-    /// <summary>
-    /// The pane a session moved here from another workspace goes in: an
-    /// empty one, otherwise a fresh pane split to the right of the focused
-    /// one. (A new session never splits by itself: see the window's
-    /// PlaceForNewSession.)
-    /// </summary>
-    public PaneView PaneForAdoptedSession() => EmptyPane ?? InsertPane(FocusedPane.Id, PaneSide.Right);
+    /// <summary>The pane a tab is in.</summary>
+    public PaneView? PaneHolding(SessionTab tab) => Panes.FirstOrDefault(p => p.Holds(tab));
 
     public PaneView Split(SplitAxis axis) =>
         InsertPane(FocusedPane.Id, axis == SplitAxis.Horizontal ? PaneSide.Right : PaneSide.Bottom);
@@ -120,25 +143,58 @@ internal sealed class PaneContainer : Panel, IDragTarget
     }
 
     /// <summary>
-    /// Closes a pane's session. The last remaining pane is emptied, not
-    /// removed, and the workspace is told that nothing is left in it.
+    /// Whether the keyboard is this layout's to place: it is in one of its
+    /// panes, or nowhere (what it was in is gone). Not while the user is
+    /// typing elsewhere in the window, as in the sidebar's filter: a session
+    /// that ends by itself in that moment must not take the keyboard along,
+    /// least of all into another session.
+    /// </summary>
+    private bool KeyboardIsOurs =>
+        IsKeyboardFocusWithin || Keyboard.FocusedElement is null or Window || Contents.Any(c => c.HasKeyboard);
+
+    /// <summary>
+    /// Closes a pane with every session in it. The last remaining pane is
+    /// emptied, not removed, and the workspace is told that nothing is left
+    /// in it.
     /// </summary>
     public void ClosePane(Guid id)
     {
         if (!panes.TryGetValue(id, out var pane)) return;
-        var hadSession = pane.Content is not null;
-        pane.SetContent(null);
-        if (!Remove(pane) && hadSession) Emptied?.Invoke();
+        var hadSessions = pane.Tabs.Count > 0;
+        var takingKeyboard = KeyboardIsOurs;
+        pane.CloseAll();
+        if (!Remove(pane, takingKeyboard) && hadSessions) Emptied?.Invoke();
     }
 
-    /// <summary>Takes a pane out of the layout, unless it is the only one. Returns whether it was removed.</summary>
-    private bool Remove(PaneView pane)
+    /// <summary>
+    /// A pane's last tab was closed or moved away. A pane with nothing in it
+    /// has no reason to stay beside others; the only pane does, as the place
+    /// the next session goes. (An empty pane the user split off is another
+    /// matter: it never had a tab to lose.)
+    /// </summary>
+    private void PaneEmptied(PaneView pane)
+    {
+        // Not from inside the click or the drop that emptied it, and only if
+        // it is still empty by then.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!Owns(pane) || pane.Tabs.Count > 0) return;
+            if (!Remove(pane, KeyboardIsOurs)) Emptied?.Invoke();
+        });
+    }
+
+    /// <summary>
+    /// Takes a pane out of the layout, unless it is the only one. Returns
+    /// whether it was removed. The keyboard goes to the pane that is left
+    /// with the focus only if it was this layout's to place before.
+    /// </summary>
+    private bool Remove(PaneView pane, bool takingKeyboard)
     {
         var id = pane.Id;
         var order = tree.Leaves;
         if (order.Count <= 1)
         {
-            SetFocus(id, activate: true);
+            SetFocus(id, activate: takingKeyboard);
             return false;
         }
         var index = Math.Max(0, order.ToList().IndexOf(id));
@@ -153,7 +209,7 @@ internal sealed class PaneContainer : Panel, IDragTarget
         panes.Remove(id);
         Children.Remove(pane);
         Rebuild();
-        SetFocus(next, activate: focusMoved);
+        SetFocus(next, activate: focusMoved && takingKeyboard);
         return true;
     }
 
@@ -165,7 +221,7 @@ internal sealed class PaneContainer : Panel, IDragTarget
         SetFocus(order[(index + delta + order.Count) % order.Count], activate: true);
     }
 
-    /// <summary>Makes a pane the active one; with <paramref name="activate"/> its session also takes the keyboard.</summary>
+    /// <summary>Makes a pane the active one; with <paramref name="activate"/> the session showing in it also takes the keyboard.</summary>
     public void SetFocus(Guid id, bool activate)
     {
         if (!panes.TryGetValue(id, out var pane)) return;
@@ -175,26 +231,114 @@ internal sealed class PaneContainer : Panel, IDragTarget
         LayoutChanged?.Invoke();
     }
 
+    /// <summary>Ends every session of every pane: the window is closing.</summary>
     public void TerminateAll()
     {
-        foreach (var pane in panes.Values) pane.SetContent(null);
+        foreach (var pane in panes.Values) pane.CloseAll();
     }
 
-    /// <summary>Takes a pane's session out of this workspace, closing the pane.</summary>
-    public IPaneContent? Lift(PaneView pane)
+    // ----- Dropping tabs -----
+
+    private (PaneContainer Layout, PaneView Pane, SessionTab Tab)? Locate(Guid id)
     {
-        var content = pane.TakeContent();
-        if (!Remove(pane) && content is not null) Emptied?.Invoke();
-        return content;
+        foreach (var pane in Panes)
+        {
+            if (pane.Tab(id) is { } tab) return (this, pane, tab);
+        }
+        return TabFinder?.Invoke(id);
     }
 
-    /// <summary>Places a session arriving from another workspace.</summary>
-    public void Adopt(IPaneContent content)
+    /// <summary>
+    /// Whether a tab let go on that part of a pane would be taken (see
+    /// <see cref="PaneDropRule.CanDrop"/>).
+    /// </summary>
+    public bool CanDrop(Guid id, PaneView target, PaneDrop drop) =>
+        Owns(target) && Locate(id) is { } found &&
+        PaneDropRule.CanDrop(drop, ReferenceEquals(found.Pane, target), target.Tabs.Count);
+
+    /// <summary>
+    /// Puts a tab where it was dropped, its session running throughout: at
+    /// that place of a pane's strip, into a pane (its middle), or into a new
+    /// pane at that edge of one. This is all that dragging a tab ends in,
+    /// and what the menu's ways of moving a tab call too.
+    /// </summary>
+    public bool DropTab(Guid id, PaneView target, PaneDrop drop)
     {
-        var pane = PaneForAdoptedSession();
-        pane.SetContent(content);
-        SetFocus(pane.Id, activate: true);
+        if (!CanDrop(id, target, drop) || Locate(id) is not { } found) return false;
+        var (owner, source, tab) = found;
+        PaneView destination;
+        if (drop.Slot is { } slot)
+        {
+            if (ReferenceEquals(source, target))
+            {
+                target.Move(tab, slot);
+                target.Select(tab);
+            }
+            else
+            {
+                source.Release(tab);
+                target.Add(tab, slot);
+            }
+            destination = target;
+        }
+        else
+        {
+            destination = drop.Zone.Side() is { } side ? InsertPane(target.Id, side) : target;
+            source.Release(tab);
+            destination.Add(tab);
+        }
+        SetFocus(destination.Id, activate: true);
+        // A tab that came from another window is followed there.
+        if (!ReferenceEquals(owner, this) && Window.GetWindow(this) is { } window)
+        {
+            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            window.Activate();
+        }
+        Log.Info($"layout: “{tab.Title}” dropped ({drop}); now {Describe()}");
+        return true;
     }
+
+    /// <summary>
+    /// A sidebar connection dropped on a pane: a tab of that pane, or of a
+    /// new pane at the edge it was dropped on.
+    /// </summary>
+    public void DropConnection(Connection connection, PaneView target, PaneDrop drop)
+    {
+        if (!Owns(target)) return;
+        var pane = target;
+        if (!drop.IsStrip && drop.Zone.Side() is { } side) pane = InsertPane(target.Id, side);
+        Log.Info($"layout: {connection.Name} dropped ({drop})");
+        OpenConnection?.Invoke(connection, pane);
+    }
+
+    /// <summary>
+    /// A dragged tab was let go where nothing took it. Outside every window
+    /// of the app that makes it a window of its own. Over one, nothing was
+    /// meant: there a tab is dropped on a strip or on a pane, and a drop
+    /// those refuse is not a wish for another window.
+    /// </summary>
+    public void TabLetGo(SessionTab tab, Point screen)
+    {
+        if (!DragController.IsOutsideEveryWindow(screen))
+        {
+            Log.Info($"layout: “{tab.Title}” let go where nothing takes it; it stays where it is");
+            return;
+        }
+        DetachTab?.Invoke(tab, screen);
+    }
+
+    /// <summary>The layout for the log and the checks: <c>H[0.50 >(echo, *rdp-local) | 0.50 (*Files)]</c>.</summary>
+    public string Describe() => tree.Describe(id =>
+    {
+        var pane = panes[id];
+        return WorkspaceLine.Pane(pane.Tabs.Select(t => t.Title).ToList(),
+                                  pane.SelectedTab is { } showing ? pane.Tabs.ToList().IndexOf(showing) : -1,
+                                  focused: id == focusedId);
+    });
+
+    /// <summary>Every pane's size in device-independent pixels, in the order of the layout: for the checks.</summary>
+    public string DescribeSizes() =>
+        string.Join(", ", Panes.Select(p => $"{Math.Round(p.ActualWidth)}x{Math.Round(p.ActualHeight)}"));
 
     // ----- Building -----
 
@@ -202,10 +346,17 @@ internal sealed class PaneContainer : Panel, IDragTarget
     {
         var pane = new PaneView(id);
         pane.FocusRequested += () => SetFocus(id, activate: false);
-        pane.CloseRequested += () => ClosePane(id);
-        pane.DragRequested += _ => DragController.Begin(pane, new DragPayload { PaneId = id });
-        pane.ContextMenuProvider = () => ContextMenuProvider?.Invoke(pane);
-        pane.ContentChanged += () => ContentChanged?.Invoke();
+        pane.TabsChanged += () => ContentChanged?.Invoke();
+        pane.Emptied += () => PaneEmptied(pane);
+        pane.CloseRequested += tab => CloseTabRequested?.Invoke(pane, tab);
+        pane.RenameRequested += tab => RenameTabRequested?.Invoke(tab);
+        pane.TabMenuProvider = tab => TabMenuProvider?.Invoke(pane, tab);
+        pane.TabDragRequested += (tab, element) => DragController.Begin(element, new DragPayload
+        {
+            TabId = tab.Id,
+            Title = tab.Title,
+            LetGo = screen => TabLetGo(tab, screen),
+        });
         panes[id] = pane;
         Children.Add(pane);
         return pane;
@@ -332,7 +483,7 @@ internal sealed class PaneContainer : Panel, IDragTarget
         foreach (var (id, pane) in panes)
         {
             if (id == focusedId || !pane.IsVisible) continue;
-            if (ScreenRect(pane).Contains(point))
+            if (pane.ScreenRect().Contains(point))
             {
                 SetFocus(id, activate: false);
                 return;
@@ -340,19 +491,11 @@ internal sealed class PaneContainer : Panel, IDragTarget
         }
     }
 
-    private static Rect ScreenRect(FrameworkElement element)
-    {
-        if (PresentationSource.FromVisual(element) is null) return Rect.Empty;
-        return new Rect(element.PointToScreen(new Point(0, 0)),
-                        element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight)));
-    }
-
     // ----- Which of the app's windows a point belongs to -----
     //
-    // Workspaces can be windows of their own, and those can lie over the
-    // app's window. A pane's place on screen alone does not say that the
-    // mouse is over it: the window on top at that point has to be the one
-    // the pane is in.
+    // The app can have several windows, and they can lie over one another.
+    // A pane's place on screen alone does not say that the mouse is over
+    // it: the window on top at that point has to be the one the pane is in.
 
     private const uint GaRoot = 2;
     private const uint GwOwner = 4;
@@ -393,93 +536,86 @@ internal sealed class PaneContainer : Panel, IDragTarget
 
     // ----- Drops -----
 
-    private (PaneView Pane, DropZone Zone, Rect Screen)? Hit(Point screen)
+    /// <summary>The pane at a place on the screen and what a drop there means: a place on its strip, or a part of the pane.</summary>
+    private (PaneView Pane, PaneDrop Drop, Rect Screen)? Hit(Point screen, bool onTopOnly)
     {
-        if (!IsOnTopAt(screen)) return null;
+        if (onTopOnly && !IsOnTopAt(screen)) return null;
         foreach (var pane in panes.Values)
         {
-            var rect = ScreenRect(pane);
+            var rect = pane.ScreenRect();
             if (rect.IsEmpty || !rect.Contains(screen)) continue;
-            var zone = PaneLayout.ZoneFor(new Point(screen.X - rect.X, screen.Y - rect.Y), rect.Size);
-            return (pane, zone, rect);
+            if (pane.TabBar.ContainsScreenPoint(screen)) return (pane, PaneDrop.Strip(pane.TabBar.SlotAt(screen)), rect);
+            var zone = PaneDropRule.ZoneIn(new Point(screen.X - rect.X, screen.Y - rect.Y), rect.Size, pane.Tabs.Count == 0);
+            return (pane, PaneDrop.At(zone), rect);
         }
         return null;
     }
 
-    private bool Accepts(DragPayload payload, PaneView target)
+    private bool Accepts(DragPayload payload, PaneView target, PaneDrop drop) =>
+        payload.TabId is { } tab ? CanDrop(tab, target, drop) : payload.Connection is not null;
+
+    private void ShowFeedback(PaneView pane, PaneDrop drop, Rect screen, Window owner)
     {
-        if (payload.PaneId is { } dragged)
+        if (drop.Slot is { } slot)
         {
-            return dragged != target.Id && panes.ContainsKey(dragged);
+            highlight.Hide();
+            if (!ReferenceEquals(markedStrip, pane)) markedStrip?.TabBar.HideMarker();
+            markedStrip = pane;
+            pane.TabBar.ShowMarker(slot);
+            return;
         }
-        return payload.Connection is not null;
+        HideMarker();
+        highlight.Show(PaneLayout.ZoneRect(drop.Zone, screen), owner);
+    }
+
+    private void HideMarker()
+    {
+        markedStrip?.TabBar.HideMarker();
+        markedStrip = null;
+    }
+
+    private void HideFeedback()
+    {
+        highlight.Hide();
+        HideMarker();
     }
 
     bool IDragTarget.DragOver(Point screen, DragPayload payload)
     {
         if (!IsVisible) return false;
-        var hit = Hit(screen);
+        var hit = Hit(screen, onTopOnly: true);
         var owner = Window.GetWindow(this);
-        if (hit is null || owner is null || !Accepts(payload, hit.Value.Pane))
+        // Nothing is shown where a drop would be refused.
+        if (hit is null || owner is null || !Accepts(payload, hit.Value.Pane, hit.Value.Drop))
         {
-            highlight.Hide();
+            HideFeedback();
             return false;
         }
-        highlight.Show(PaneLayout.ZoneRect(hit.Value.Zone, hit.Value.Screen), owner);
+        ShowFeedback(hit.Value.Pane, hit.Value.Drop, hit.Value.Screen, owner);
         return true;
     }
 
-    void IDragTarget.DragLeave() => highlight.Hide();
+    void IDragTarget.DragLeave() => HideFeedback();
 
     void IDragTarget.Drop(Point screen, DragPayload payload)
     {
-        highlight.Hide();
-        var hit = Hit(screen);
-        if (hit is null || !Accepts(payload, hit.Value.Pane)) return;
-        if (payload.PaneId is { } dragged)
-        {
-            DropPane(dragged, hit.Value.Pane.Id, hit.Value.Zone);
-        }
-        else if (payload.Connection is { } connection)
-        {
-            DropConnection(connection, hit.Value.Pane.Id, hit.Value.Zone);
-        }
+        HideFeedback();
+        DropAt(screen, payload, onTopOnly: true);
     }
 
     /// <summary>
-    /// A pane dragged onto another: trade places on the centre, or move it to
-    /// that edge. The pane keeps its view and session throughout.
+    /// What a drag ends in once the mouse is let go at that place of the
+    /// screen. Without <paramref name="onTopOnly"/> the place counts as this
+    /// layout's whatever lies over it: for the checks, which let a tab go
+    /// without a mouse while the window may be behind another.
     /// </summary>
-    public void DropPane(Guid sourceId, Guid targetId, DropZone zone)
+    public bool DropAt(Point screen, DragPayload payload, bool onTopOnly = false)
     {
-        if (sourceId == targetId || !panes.ContainsKey(sourceId) || !panes.ContainsKey(targetId)) return;
-        if (zone.Side() is not { } side)
-        {
-            tree = tree.Swapping(sourceId, targetId);
-        }
-        else
-        {
-            var without = tree.Removing(sourceId);
-            if (without is null) return;
-            tree = without.Inserting(sourceId, targetId, side);
-        }
-        Rebuild();
-        SetFocus(sourceId, activate: true);
-        Log.Info($"layout: pane moved ({zone}); now {tree.Describe()}");
-    }
-
-    /// <summary>
-    /// A sidebar connection dropped on a pane: fill it if empty, otherwise
-    /// open next to it on the chosen edge.
-    /// </summary>
-    public void DropConnection(Connection connection, Guid targetId, DropZone zone)
-    {
-        if (!panes.TryGetValue(targetId, out var target)) return;
-        PaneView pane;
-        if (zone.Side() is { } side) pane = InsertPane(targetId, side);
-        else if (target.Content is null) pane = target;
-        else pane = InsertPane(targetId, PaneSide.Right);
-        Log.Info($"layout: {connection.Name} dropped ({zone}); now {tree.Describe()}");
-        OpenConnection?.Invoke(connection, pane);
+        var hit = Hit(screen, onTopOnly);
+        if (hit is null || !Accepts(payload, hit.Value.Pane, hit.Value.Drop)) return false;
+        if (payload.TabId is { } tab) return DropTab(tab, hit.Value.Pane, hit.Value.Drop);
+        if (payload.Connection is not { } connection) return false;
+        DropConnection(connection, hit.Value.Pane, hit.Value.Drop);
+        return true;
     }
 }

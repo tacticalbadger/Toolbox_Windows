@@ -66,9 +66,9 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     public string Title => title;
 
     /// <summary>
-    /// The tab keeps to the connection's name; the pane's header adds
-    /// whatever title the remote shell sets, which changes with every prompt
-    /// on many hosts.
+    /// The tab keeps to the connection's name. The title the remote shell
+    /// sets changes with every prompt on many hosts; since the bar above a
+    /// session went (0.6.3) it is shown nowhere.
     /// </summary>
     public string TabTitle => Connection.Name;
     public bool IsLive => isLive;
@@ -424,7 +424,7 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
     private const int MaxTitleLength = 200;
 
     /// <summary>
-    /// A title the remote program set, made fit for a pane header: it is the
+    /// A title the remote program set, made fit to show: it is the
     /// remote side's to choose, so it is kept to one short line. (A terminal
     /// accepts titles of megabytes, which would stall the window.)
     /// </summary>
@@ -456,7 +456,7 @@ internal sealed class TerminalPane : Grid, IPaneContent, ISearchablePane
 
     /// <summary>
     /// The session is over, or no longer is. The page is told: while it is
-    /// over, a right-click anywhere in the page asks for the pane's menu.
+    /// over, a right-click anywhere in the page asks for its tab's menu.
     /// </summary>
     private void SetEnded(bool value)
     {

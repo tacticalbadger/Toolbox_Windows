@@ -9,7 +9,10 @@
     <DockPanel>
         <Menu DockPanel.Dock="Top" x:Name="MainMenu">
             <MenuItem Header="_File" SubmenuOpened="OnMenuOpened">
-                <MenuItem Header="New _Workspace" InputGestureText="Ctrl+Shift+T" Click="OnNewWorkspace" />
+                <!-- Another window with a sidebar and panes of its own. Sessions open as tabs of the
+                     workspace they are asked for in; a second one is the user's to ask for. -->
+                <MenuItem Header="New _Workspace" InputGestureText="Alt+Shift+N" Click="OnNewWorkspace"
+                          AutomationProperties.AutomationId="NewWorkspace" />
                 <MenuItem Header="New Local _Terminal" InputGestureText="Ctrl+Alt+T" Click="OnNewLocalTerminal"
                           AutomationProperties.AutomationId="NewLocalTerminal" />
                 <!-- The profiles of the user's Windows Terminal; filled each time the menu opens. -->
@@ -24,11 +27,15 @@
                 <Separator />
                 <MenuItem Header="_Sync Providers" InputGestureText="Ctrl+Shift+R" Click="OnSyncProviders" />
                 <Separator />
-                <MenuItem x:Name="ClosePaneItem" Header="Close _Pane" InputGestureText="Ctrl+Shift+W"
-                          Click="OnClosePane" />
+                <!-- The tab showing in the pane that has the focus, which is its session. -->
+                <MenuItem x:Name="CloseTabItem" Header="Close T_ab" InputGestureText="Ctrl+Shift+W"
+                          Click="OnCloseTab" AutomationProperties.AutomationId="FileCloseTab" />
+                <!-- That pane, with every tab in it. -->
+                <MenuItem x:Name="ClosePaneItem" Header="Close Pan_e" InputGestureText="Alt+Shift+W"
+                          Click="OnClosePane" AutomationProperties.AutomationId="FileClosePane" />
                 <MenuItem Header="Close Wor_kspace" InputGestureText="Ctrl+Alt+W" Click="OnCloseWorkspace" />
                 <Separator />
-                <MenuItem Header="E_xit" InputGestureText="Alt+F4" Click="OnExit" />
+                <MenuItem Header="E_xit" Click="OnExit" AutomationProperties.AutomationId="FileExit" />
             </MenuItem>
             <!-- Searching a terminal's text and scrollback; the find bar is part of the terminal. -->
             <MenuItem Header="_Edit" SubmenuOpened="OnMenuOpened" AutomationProperties.AutomationId="EditMenu">
@@ -41,6 +48,9 @@
             </MenuItem>
             <MenuItem Header="_View" SubmenuOpened="OnMenuOpened">
                 <MenuItem Header="Toggle _Sidebar" InputGestureText="Ctrl+Shift+B" Click="OnToggleSidebar" />
+                <!-- The keyboard into the toolbar's search field, which filters the sidebar. -->
+                <MenuItem Header="Search _Connections" InputGestureText="Alt+Shift+F" Click="OnSearchConnections"
+                          AutomationProperties.AutomationId="ViewSearchConnections" />
                 <MenuItem x:Name="ThemeMenu" Header="_Theme" />
                 <!-- Switches for every RDP connection; they apply when a session connects. -->
                 <MenuItem Header="Remote _Desktop" AutomationProperties.AutomationId="RemoteDesktopMenu">
@@ -61,35 +71,42 @@
                 <MenuItem Header="_Reset Text Size" InputGestureText="Ctrl+0" Click="OnTextReset" />
             </MenuItem>
             <MenuItem Header="_Pane" SubmenuOpened="OnMenuOpened">
+                <!-- An empty pane beside this one, to open a session in or drag a tab into. -->
                 <MenuItem Header="Split _Right" InputGestureText="Alt+Shift+=" Click="OnSplitRight" />
                 <MenuItem Header="Split _Down" InputGestureText="Alt+Shift+-" Click="OnSplitDown" />
+                <Separator />
+                <!-- What dragging the tab onto that edge of its pane does: the tab that is showing
+                     gets a pane of its own there. -->
+                <MenuItem x:Name="MoveTabRightItem" Header="_Move Tab to New Pane on the Right" InputGestureText="Ctrl+Shift+M"
+                          Click="OnMoveTabRight" AutomationProperties.AutomationId="PaneMoveTabRight" />
+                <MenuItem x:Name="MoveTabBelowItem" Header="Move Tab to New Pane _Below" Click="OnMoveTabBelow"
+                          AutomationProperties.AutomationId="PaneMoveTabBelow" />
                 <Separator />
                 <MenuItem x:Name="FocusNextItem" Header="Focus _Next Pane" InputGestureText="Ctrl+Shift+]"
                           Click="OnFocusNext" />
                 <MenuItem x:Name="FocusPreviousItem" Header="Focus _Previous Pane" InputGestureText="Ctrl+Shift+["
                           Click="OnFocusPrevious" />
                 <Separator />
-                <!-- The session of the pane in use, connected again where it is. Also in the
-                     menu of the strip above every session. -->
-                <MenuItem x:Name="ReconnectItem" Header="_Reconnect" InputGestureText="Alt+Shift+R" Click="OnReconnect"
+                <!-- The session showing in the pane in use, connected again where it is. Also in
+                     every tab's own menu. -->
+                <MenuItem x:Name="ReconnectItem" Header="Re_connect" InputGestureText="Alt+Shift+R" Click="OnReconnect"
                           AutomationProperties.AutomationId="PaneReconnect" />
-                <Separator />
-                <MenuItem x:Name="MoveToNewItem" Header="_Move Pane to New Workspace" InputGestureText="Ctrl+Shift+M"
-                          Click="OnMovePaneToNewWorkspace" />
-                <MenuItem x:Name="MoveToMenu" Header="Move Pane to _Workspace" />
             </MenuItem>
-            <MenuItem Header="_Workspace" SubmenuOpened="OnMenuOpened">
-                <MenuItem Header="_Rename Workspace…" InputGestureText="Ctrl+Alt+R" Click="OnRenameWorkspace" />
+            <!-- The tabs of the pane that has the focus. -->
+            <MenuItem Header="_Window" SubmenuOpened="OnMenuOpened" AutomationProperties.AutomationId="WindowMenu">
+                <MenuItem x:Name="NextTabItem" Header="Show _Next Tab" InputGestureText="Ctrl+Tab" Click="OnNextTab"
+                          AutomationProperties.AutomationId="WindowNextTab" />
+                <MenuItem x:Name="PreviousTabItem" Header="Show _Previous Tab" InputGestureText="Ctrl+Shift+Tab"
+                          Click="OnPreviousTab" AutomationProperties.AutomationId="WindowPreviousTab" />
+                <MenuItem x:Name="RenameTabItem" Header="_Rename Tab…" InputGestureText="Ctrl+Alt+R" Click="OnRenameTab"
+                          AutomationProperties.AutomationId="WindowRenameTab" />
                 <Separator />
-                <!-- The tab in front becomes a window of its sessions only, as dragging it
-                     out of the row does; the second item brings every such window back. -->
-                <MenuItem x:Name="MoveToWindowItem" Header="Move to New _Window" Click="OnMoveToWindow"
-                          AutomationProperties.AutomationId="WorkspaceMoveToWindow" />
+                <!-- The tab becomes a window of its session only, as dragging it out of every
+                     window does; the second item brings every such window's sessions back here. -->
+                <MenuItem x:Name="MoveToWindowItem" Header="Move Tab to New _Window" Click="OnMoveTabToWindow"
+                          AutomationProperties.AutomationId="WindowMoveTabToWindow" />
                 <MenuItem x:Name="WindowsBackItem" Header="Move Windows _Back to Tabs" Click="OnWindowsBackToTabs"
-                          AutomationProperties.AutomationId="WorkspaceWindowsBack" />
-                <Separator />
-                <MenuItem Header="_Next Workspace" InputGestureText="Ctrl+Tab" Click="OnNextWorkspace" />
-                <MenuItem Header="_Previous Workspace" InputGestureText="Ctrl+Shift+Tab" Click="OnPreviousWorkspace" />
+                          AutomationProperties.AutomationId="WindowWindowsBack" />
             </MenuItem>
             <MenuItem Header="V_ault" SubmenuOpened="OnMenuOpened">
                 <MenuItem x:Name="LockVaultItem" Header="_Lock Vault" Click="OnLockVault" />
@@ -111,7 +128,7 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="SidebarColumn" Width="290" MinWidth="220" MaxWidth="520" />
                 <ColumnDefinition x:Name="SplitterColumn" Width="Auto" />
-                <ColumnDefinition Width="*" MinWidth="420" />
+                <ColumnDefinition x:Name="SessionsColumn" Width="*" MinWidth="420" />
             </Grid.ColumnDefinitions>
 
             <sidebar:SidebarView x:Name="Sidebar" Grid.Column="0" />
@@ -121,30 +138,21 @@
                           Focusable="False" DragStarted="OnSidebarResizing" DragCompleted="OnSidebarResized" />
 
             <DockPanel Grid.Column="2">
-                <!-- Workspace tabs, with the pane actions at the far end. -->
-                <Grid DockPanel.Dock="Top" Height="38" Margin="0,0,6,0">
+                <!-- The toolbar: what opens a session, what arranges panes, and the search field,
+                     which is the sidebar's filter at the other end of the window. -->
+                <Grid x:Name="Toolbar" DockPanel.Dock="Top" Height="38" Margin="0,0,6,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <Button Grid.Column="0" Style="{StaticResource ToolButton}" Click="OnToggleSidebar"
-                            ToolTip="Toggle sidebar (Ctrl+Shift+B)" Margin="0,4,4,0"
-                            AutomationProperties.AutomationId="ToggleSidebar" AutomationProperties.Name="Toggle sidebar">
-                        <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE90C;" />
-                    </Button>
-                    <ScrollViewer x:Name="TabRow" Grid.Column="1" VerticalScrollBarVisibility="Disabled"
-                                  HorizontalScrollBarVisibility="Hidden" Focusable="False">
-                        <StackPanel Orientation="Horizontal">
-                            <StackPanel x:Name="TabStrip" Orientation="Horizontal" />
-                            <Button Style="{StaticResource ToolButton}" Width="32" Click="OnNewWorkspace"
-                                    ToolTip="New workspace (Ctrl+Shift+T)" Margin="2,4,0,0"
-                                    AutomationProperties.AutomationId="NewWorkspace" AutomationProperties.Name="New workspace">
-                                <TextBlock Style="{StaticResource ToolGlyph}" FontSize="12" Text="&#xE710;" />
-                            </Button>
-                        </StackPanel>
-                    </ScrollViewer>
-                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,4,0,0">
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button Style="{StaticResource ToolButton}" Click="OnToggleSidebar"
+                                ToolTip="Toggle sidebar (Ctrl+Shift+B)" Margin="0,0,4,0"
+                                AutomationProperties.AutomationId="ToggleSidebar" AutomationProperties.Name="Toggle sidebar">
+                            <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE90C;" />
+                        </Button>
                         <Button Style="{StaticResource ToolButton}" Click="OnNewConnection"
                                 ToolTip="New connection (Ctrl+Shift+N)"
                                 AutomationProperties.AutomationId="ToolNewConnection" AutomationProperties.Name="New connection">
@@ -155,33 +163,47 @@
                                 AutomationProperties.AutomationId="ToolLocalTerminal" AutomationProperties.Name="New local terminal">
                             <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE756;" />
                         </Button>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,4,0,0">
                         <Button x:Name="BrowseFilesButton" Style="{StaticResource ToolButton}" Click="OnBrowseFiles"
                                 ToolTip="Browse files (Ctrl+Alt+F)"
                                 AutomationProperties.AutomationId="ToolBrowseFiles" AutomationProperties.Name="Browse files">
                             <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE8B7;" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Click="OnSplitRight"
-                                ToolTip="Split right (Alt+Shift+=)"
+                                ToolTip="Split right (Alt+Shift+=): an empty pane beside this one, to open a session in or drag a tab into"
                                 AutomationProperties.AutomationId="ToolSplitRight" AutomationProperties.Name="Split right">
                             <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE90D;" />
                         </Button>
                         <Button Style="{StaticResource ToolButton}" Click="OnSplitDown"
-                                ToolTip="Split down (Alt+Shift+-)"
+                                ToolTip="Split down (Alt+Shift+-): an empty pane below this one, to open a session in or drag a tab into"
                                 AutomationProperties.AutomationId="ToolSplitDown" AutomationProperties.Name="Split down">
                             <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE90E;" />
                         </Button>
-                        <Button x:Name="ClosePaneButton" Style="{StaticResource ToolButton}" Click="OnClosePane"
-                                ToolTip="Close pane (Ctrl+Shift+W)"
-                                AutomationProperties.AutomationId="ToolClosePane" AutomationProperties.Name="Close pane">
+                        <Button x:Name="CloseTabButton" Style="{StaticResource ToolButton}" Click="OnCloseTab"
+                                ToolTip="Close tab (Ctrl+Shift+W)"
+                                AutomationProperties.AutomationId="ToolCloseTab" AutomationProperties.Name="Close tab">
                             <Grid>
                                 <TextBlock Style="{StaticResource ToolGlyph}" Text="&#xE922;" />
                                 <TextBlock Style="{StaticResource ToolGlyph}" FontSize="7" Text="&#xE711;" />
                             </Grid>
                         </Button>
                     </StackPanel>
+                    <!-- One filter, two fields: this one and the sidebar's own show the same text. -->
+                    <Grid Grid.Column="3" Width="240" Margin="8,4,0,0" VerticalAlignment="Center">
+                        <TextBox x:Name="SearchBox" Padding="26,4,6,4" TextChanged="OnSearchChanged"
+                                 PreviewKeyDown="OnSearchKeyDown"
+                                 ToolTip="Show only the connections and credentials whose name, host, user or folder holds this (Alt+Shift+F)"
+                                 AutomationProperties.AutomationId="ToolbarSearch" AutomationProperties.Name="Search" />
+                        <TextBlock Text="&#xE721;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="12"
+                                   IsHitTestVisible="False" Margin="9,0,0,0" VerticalAlignment="Center"
+                                   HorizontalAlignment="Left" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                        <TextBlock x:Name="SearchHint" Text="Search" IsHitTestVisible="False" Margin="28,0,0,0"
+                                   VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                    </Grid>
                 </Grid>
 
-                <!-- Every workspace's panes stay loaded; only the selected one is visible. -->
+                <!-- The workspace's layout of panes, each with tabs of its own. -->
                 <Grid x:Name="WorkspaceHost" Margin="0,2,6,6" />
             </DockPanel>
         </Grid>

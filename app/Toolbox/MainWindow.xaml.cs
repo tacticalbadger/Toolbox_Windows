@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
@@ -10,237 +11,203 @@ using Toolbox.Workspaces;
 namespace Toolbox;
 
 /// <summary>
-/// The app's window: the connection sidebar on the left, workspaces as tabs
-/// on the right, each holding a pane layout.
+/// One workspace: a window holding the connection sidebar and, beside it, a
+/// layout of panes, each with tabs of its own. Every session is a tab. A new
+/// one opens in the pane that has the focus; putting sessions side by side
+/// is dragging a tab onto the edge of a pane. Another workspace is another
+/// window, and the user's to ask for (File > New Workspace).
+///
+/// A tab taken out of every window (dragged out, or Move Tab to New Window)
+/// is the same kind of window showing its session only: the title bar, the
+/// tab, the session (<see cref="StandsAlone"/>).
 /// </summary>
 internal partial class MainWindow : Window, Sidebar.ISidebarHost
 {
-    private readonly List<Workspace> workspaces = [];
     private readonly AppModel model = AppModel.Shared;
-    private Workspace current = null!;
-    private int workspaceCounter;
+    private readonly PaneContainer panes = new();
     private bool closingConfirmed;
 
-    public MainWindow()
+    /// <summary>A workspace with one empty pane.</summary>
+    public MainWindow() : this(null, standsAlone: false, null, null)
+    {
+    }
+
+    /// <summary>
+    /// A workspace with one empty pane, or one made of a tab that arrives
+    /// with its session running (<paramref name="standsAlone"/>: as a window
+    /// of that only, with <paramref name="sessions"/> the size its pane had
+    /// and <paramref name="corner"/> where the window goes).
+    /// </summary>
+    private MainWindow(SessionTab? adopting, bool standsAlone, Size? sessions, Point? corner)
     {
         InitializeComponent();
-        RestorePlacement();
+        this.standsAlone = standsAlone;
         BuildThemeMenu();
         BindShortcuts();
+        WorkspaceHost.Children.Add(panes);
+        panes.LayoutChanged += Refresh;
+        panes.ContentChanged += Refresh;
+        panes.Emptied += WorkspaceEmptied;
+        panes.OpenConnection = (connection, pane) => Open(connection, pane);
+        panes.TabMenuProvider = (pane, tab) => TabMenu(tab, pane);
+        panes.CloseTabRequested += (pane, tab) => CloseTab(tab, pane);
+        panes.RenameTabRequested += RenameTab;
+        panes.DetachTab = (tab, screen) => Detach(tab, screen);
+        // One filter, two fields: the sidebar's own and the toolbar's.
+        Sidebar.FilterChanged += text =>
+        {
+            if (SearchBox.Text != text) SearchBox.Text = text;
+        };
         Sidebar.ExpandAllOnLoad = App.HasFlag("--expand-all");
-        Sidebar.Attach(this);
-        SetSidebarVisible(AppSettings.Shared.SidebarVisible, remember: false);
-        Select(AddWorkspace());
-        Closing += OnClosing;
-    }
 
-    private PaneContainer Panes => current.Panes;
-
-    // ----- Workspaces -----
-
-    internal IReadOnlyList<Workspace> Workspaces => workspaces;
-
-    /// <summary>
-    /// A new, empty workspace. Its tab goes right after <paramref name="after"/>'s,
-    /// or at the end of the row when none is named.
-    /// </summary>
-    internal Workspace AddWorkspace(Workspace? after = null)
-    {
-        workspaceCounter++;
-        var workspace = new Workspace($"Workspace {workspaceCounter}");
-        workspace.Panes.Visibility = Visibility.Collapsed;
-        workspace.Panes.LayoutChanged += () =>
+        Register();
+        if (standsAlone)
         {
-            if (ReferenceEquals(workspace, current)) RefreshCommands();
-        };
-        workspace.Panes.Emptied += () => WorkspaceEmptied(workspace);
-        workspace.Panes.OpenConnection = (connection, pane) => Open(connection, workspace, pane);
-        workspace.Panes.ContextMenuProvider = pane => PaneMenu(workspace, pane);
-        workspace.Selected += () => Select(workspace);
-        workspace.CloseRequested += () => CloseWorkspace(workspace);
-        workspace.RenameRequested += () => RenameWorkspace(workspace);
-        workspace.TabDragged += screen => OnTabDragged(workspace, screen);
-        workspace.MoveToWindowRequested += () => MoveToOwnWindow(workspace);
-        opened.Add(workspace);
-        workspace.TitleChanged += () =>
-        {
-            if (ReferenceEquals(workspace, current)) Title = $"{workspace.Title} - Toolbox";
-            NoteTabs();
-        };
-        var index = after is null ? -1 : workspaces.IndexOf(after);
-        index = index < 0 ? workspaces.Count : index + 1;
-        workspaces.Insert(index, workspace);
-        WorkspaceHost.Children.Add(workspace.Panes);
-        TabStrip.Children.Insert(index, workspace.Tab);
-        NoteTabs();
-        return workspace;
-    }
-
-    internal void Select(Workspace workspace)
-    {
-        current = workspace;
-        foreach (var other in workspaces)
-        {
-            var selected = ReferenceEquals(other, workspace);
-            other.Panes.Visibility = selected ? Visibility.Visible : Visibility.Collapsed;
-            other.IsSelected = selected;
-        }
-        Title = $"{workspace.Title} - Toolbox";
-        workspace.Tab.BringIntoView();
-        RefreshCommands();
-        NoteTabs();
-        // Once the panes are laid out again, hand the keyboard back to the session.
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (ReferenceEquals(current, workspace)) workspace.Panes.FocusedPane.FocusSession();
-        }, System.Windows.Threading.DispatcherPriority.Input);
-    }
-
-    private void SelectNeighbor(int delta)
-    {
-        if (workspaces.Count < 2) return;
-        var index = workspaces.IndexOf(current);
-        Select(workspaces[(index + delta + workspaces.Count) % workspaces.Count]);
-    }
-
-    private void CloseWorkspace(Workspace workspace)
-    {
-        // A window of its own closes as its close button does (it asks the same question).
-        if (workspace.Window is { } window)
-        {
-            window.Close();
-            return;
-        }
-        var busy = workspace.Panes.SessionsToWarnAbout;
-        if (busy > 0 && !Prompts.Confirm($"Close “{workspace.Title}”?",
-                                         $"{busy} active session{(busy == 1 ? "" : "s")} will be disconnected.", "Close"))
-        {
-            return;
-        }
-        RemoveWorkspace(workspace);
-    }
-
-    private void RemoveWorkspace(Workspace workspace)
-    {
-        var index = workspaces.IndexOf(workspace);
-        if (index < 0) return;
-        workspace.Panes.TerminateAll();
-        workspaces.Remove(workspace);
-        opened.Remove(workspace);
-        WorkspaceHost.Children.Remove(workspace.Panes);
-        TabStrip.Children.Remove(workspace.Tab);
-        // The window always shows a workspace: closing the last one leaves a fresh, empty one.
-        if (workspaces.Count == 0) AddWorkspace();
-        if (ReferenceEquals(current, workspace)) Select(workspaces[Math.Min(index, workspaces.Count - 1)]);
-        else RefreshCommands();
-        NoteTabs();
-    }
-
-    /// <summary>
-    /// The last pane of a workspace was closed or moved away. A tab with
-    /// nothing in it has no reason to stay next to others, nor has a window
-    /// that was only its sessions; the only tab does, as the place the next
-    /// session goes.
-    /// </summary>
-    private void WorkspaceEmptied(Workspace workspace)
-    {
-        // Not from inside the click or the move that emptied it, and only if
-        // it is still empty by then.
-        Dispatcher.BeginInvoke(() =>
-        {
-            if (workspace.Panes.Contents.Count > 0 || workspace.Panes.PaneCount != 1) return;
-            if (workspace.Window is { } window)
+            ApplyChrome();
+            WindowStartupLocation = WindowStartupLocation.Manual;
+            if (corner is { } at)
             {
-                // Nothing is in it, so closing asks nothing.
-                window.Close();
-                return;
+                Left = at.X;
+                Top = at.Y;
             }
-            if (!workspaces.Contains(workspace) || !Workspace.ClosesWhenEmptied(ownWindow: false, workspaces.Count)) return;
-            RemoveWorkspace(workspace);
-        });
+            if (sessions is { } size) SizeToSessions(size);
+        }
+        else
+        {
+            sidebarShown = AppSettings.Shared.SidebarVisible;
+            ApplyChrome();
+        }
+        if (adopting is not null) panes.FocusedPane.Add(adopting);
+        Closing += OnClosing;
+        Closed += OnClosed;
+        Refresh();
+    }
+
+    internal PaneContainer Panes => panes;
+
+    // ----- Tabs -----
+
+    /// <summary>
+    /// The tab an action is about and the pane it is in: an item of a tab's
+    /// own menu names the tab, anything else means the tab showing in the
+    /// pane that has the focus.
+    /// </summary>
+    private (PaneView Pane, SessionTab Tab)? Target(SessionTab? named = null)
+    {
+        if (named is not null) return panes.PaneHolding(named) is { } holder ? (holder, named) : null;
+        var pane = panes.FocusedPane;
+        return pane.SelectedTab is { } showing ? (pane, showing) : null;
+    }
+
+    /// <summary>Closes a tab, after a question when that interrupts something.</summary>
+    internal void CloseTab(SessionTab tab, PaneView pane, bool asking = true)
+    {
+        if (asking && tab.Content.CloseWarning is { } warning && !Prompts.Confirm($"Close “{tab.Title}”?", warning, "Close"))
+        {
+            return;
+        }
+        pane.Close(tab);
     }
 
     /// <summary>
-    /// Also reached by double-clicking the workspace's tab. An empty name
-    /// goes back to naming the tab after its sessions.
+    /// File > Close Tab, the toolbar's button and the shortcut. On a pane
+    /// with no tab among others it closes the pane.
     /// </summary>
-    private void RenameWorkspace(Workspace workspace)
+    private void CloseFocusedTab()
+    {
+        if (Target() is { } target) CloseTab(target.Tab, target.Pane);
+        else if (panes.PaneCount > 1) panes.ClosePane(panes.FocusedPane.Id);
+    }
+
+    /// <summary>File > Close Pane: the pane that has the focus, with every tab in it.</summary>
+    private void CloseFocusedPane()
+    {
+        if (!CanClosePane) return;
+        var pane = panes.FocusedPane;
+        var warnings = pane.Tabs.Select(t => t.Content.CloseWarning).OfType<string>().ToList();
+        if (warnings.Count > 0)
+        {
+            var message = warnings.Count == 1 ? warnings[0] : $"{warnings.Count} active sessions will be disconnected.";
+            if (!Prompts.Confirm("Close pane?", message, "Close")) return;
+        }
+        panes.ClosePane(pane.Id);
+    }
+
+    /// <summary>
+    /// Also reached by double-clicking the tab. An empty name goes back to
+    /// naming the tab after its session.
+    /// </summary>
+    private void RenameTab(SessionTab tab)
     {
         var entered = Prompts.AskText(
-            "Rename Workspace",
-            "Double-click a tab to rename it any time. Leave the name empty to have the tab named after its sessions.",
-            workspace.Title, "Rename");
+            "Rename Tab",
+            "Double-click a tab to rename it any time. Leave the name empty to have the tab named after its session.",
+            tab.Title, "Rename");
         if (entered is null) return;
         var name = entered.Trim();
         // Confirming the automatic name unchanged does not pin it.
-        if (workspace.CustomName is null && name == workspace.Title) return;
-        workspace.CustomName = name.Length == 0 ? null : name;
+        if (tab.CustomName is null && name == tab.Title) return;
+        tab.CustomName = name;
+        panes.PaneHolding(tab)?.RefreshTabs();
     }
-
-    /// <summary>Moves a pane's session into another workspace, keeping it running.</summary>
-    internal void MovePane(Workspace from, PaneView pane, Workspace target)
-    {
-        if (ReferenceEquals(from, target)) return;
-        var content = from.Panes.Lift(pane);
-        if (content is null) return;
-        Show(target);
-        target.Panes.Adopt(content);
-    }
-
-    internal void MovePaneToNewWorkspace() => MovePaneToNewWorkspace(current);
-
-    private void MovePaneToNewWorkspace(Workspace from)
-    {
-        if (!CanMoveToNewWorkspace(from)) return;
-        MovePane(from, from.Panes.FocusedPane, AddWorkspace(after: from));
-    }
-
-    /// <summary>A session that already has its workspace to itself gains nothing from a new one.</summary>
-    private static bool CanMoveToNewWorkspace(Workspace workspace) =>
-        workspace.Panes.FocusedPane.Content is not null && workspace.Panes.PaneCount > 1;
 
     /// <summary>
-    /// What the menu of the strip above a session holds: reconnect, where to
-    /// send the pane, and close. Null for an empty pane, which has no strip.
+    /// Pane > Move Tab to New Pane on the Right, and Below, and the same in
+    /// a tab's menu: what dragging the tab onto that edge of its pane does.
     /// </summary>
-    internal IReadOnlyList<PaneMenuEntry>? PaneMenuEntries(Workspace workspace, PaneView pane) =>
-        pane.Content is not { } content
-            ? null
-            : PaneMenuPlan.For(content.Connection is not null, content.CanReconnect, workspace.Panes.PaneCount,
-                               OtherWorkspaces(workspace).Select(w => w.Title).ToList(), workspace.Window is not null);
-
-    /// <summary>
-    /// The menu of the strip above a session, which is also what a
-    /// right-click anywhere in a pane brings up once its session is over.
-    /// </summary>
-    private ContextMenu? PaneMenu(Workspace workspace, PaneView pane)
+    private void MoveTabToNewPane(SessionTab? named, bool below)
     {
-        if (PaneMenuEntries(workspace, pane) is not { } entries) return null;
+        if (Target(named) is not { } target) return;
+        panes.DropTab(target.Tab.Id, target.Pane, PaneDrop.At(below ? DropZone.Bottom : DropZone.Right));
+    }
+
+    /// <summary>The menu of a tab: what a right-click on it brings up, and one anywhere in its session once that is over.</summary>
+    internal IReadOnlyList<TabMenuEntry> TabMenuEntries(SessionTab tab, PaneView pane) =>
+        TabMenuPlan.For(tab.Content.Connection is not null, tab.Content.CanReconnect, pane.Tabs.Count, standsAlone,
+                        panes.Tabs.Count, OtherWholeWorkspaces.Select(w => w.WorkspaceName).ToList(), CanRejoinTabs);
+
+    private ContextMenu TabMenu(SessionTab tab, PaneView pane)
+    {
         var menu = new ContextMenu();
-        foreach (var entry in entries)
+        foreach (var entry in TabMenuEntries(tab, pane))
         {
             switch (entry.Command)
             {
-                case PaneCommand.Reconnect:
-                    menu.Items.Add(MenuEntry(entry, "PaneMenuReconnect", () => Reconnect(workspace, pane)));
+                case TabCommand.Reconnect:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuReconnect", () => Reconnect(tab)));
                     break;
-                case PaneCommand.MoveToNewWorkspace:
-                    menu.Items.Add(MenuEntry(entry, "PaneMenuMoveToNew", () => MovePane(workspace, pane, AddWorkspace(after: workspace))));
+                case TabCommand.Rename:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuRename", () => RenameTab(tab)));
                     break;
-                case PaneCommand.MoveToWorkspace:
+                case TabCommand.MoveToNewPaneRight:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuMoveRight", () => MoveTabToNewPane(tab, below: false)));
+                    break;
+                case TabCommand.MoveToNewPaneBelow:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuMoveBelow", () => MoveTabToNewPane(tab, below: true)));
+                    break;
+                case TabCommand.MoveToNewWindow:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuMoveToWindow", () => Detach(tab)));
+                    break;
+                case TabCommand.MoveToWorkspace:
                     var submenu = new MenuItem { Header = entry.Title };
-                    foreach (var other in OtherWorkspaces(workspace))
+                    foreach (var other in OtherWholeWorkspaces)
                     {
                         // An underscore in a name is not an access key.
-                        submenu.Items.Add(MenuEntry(other.Title.Replace("_", "__"), () => MovePane(workspace, pane, other)));
+                        submenu.Items.Add(MenuEntry(other.WorkspaceName.Replace("_", "__"), () => MoveTabToWorkspace(tab, other)));
                     }
                     menu.Items.Add(submenu);
                     break;
-                case PaneCommand.MoveWindowBackToTabs:
-                    menu.Items.Add(MenuEntry(entry, "PaneMenuBackToTabs", () => MoveBackToTabs(workspace)));
+                case TabCommand.MoveWindowBackToTabs:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuBackToTabs", RejoinTabs));
                     break;
-                case PaneCommand.ClosePane:
-                    menu.Items.Add(MenuEntry(entry, "PaneMenuClose", () => ClosePane(workspace, pane)));
+                case TabCommand.ShowSidebar:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuShowSidebar", MakeWhole));
+                    break;
+                case TabCommand.CloseTab:
+                    menu.Items.Add(MenuEntry(entry, "TabMenuClose", () =>
+                    {
+                        if (panes.PaneHolding(tab) is { } holder) CloseTab(tab, holder);
+                    }));
                     break;
                 default:
                     menu.Items.Add(new Separator());
@@ -250,33 +217,12 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
         return menu;
     }
 
-    private static MenuItem MenuEntry(PaneMenuEntry entry, string automationId, Action handler)
+    private static MenuItem MenuEntry(TabMenuEntry entry, string automationId, Action handler)
     {
         var item = MenuEntry(entry.Title, handler);
         item.IsEnabled = entry.Enabled;
-        System.Windows.Automation.AutomationProperties.SetAutomationId(item, automationId);
+        AutomationProperties.SetAutomationId(item, automationId);
         return item;
-    }
-
-    private bool tabsNotePending;
-
-    /// <summary>
-    /// One log line for a burst of changes to the tab row: every tab's name
-    /// and number of sessions, the one in front marked with a star, and
-    /// after them the workspaces that are windows of their own. The
-    /// end-to-end checks read it.
-    /// </summary>
-    private void NoteTabs()
-    {
-        if (tabsNotePending) return;
-        tabsNotePending = true;
-        Dispatcher.BeginInvoke(() =>
-        {
-            tabsNotePending = false;
-            static TabNote Note(Workspace w, bool inFront) => new(w.Title, w.Panes.Contents.Count, inFront);
-            Log.Info(Workspace.TabsLine(workspaces.Select(w => Note(w, ReferenceEquals(w, current))).ToList(),
-                                        windows.Select(w => Note(w, false)).ToList()));
-        }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     private static MenuItem MenuEntry(string title, Action handler)
@@ -286,70 +232,72 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
         return item;
     }
 
-    private void ClosePane(Workspace workspace, PaneView pane)
+    /// <summary>
+    /// The window's title, the toolbar, and whether this is still a window
+    /// of one session only: after anything about the panes or their tabs
+    /// changed.
+    /// </summary>
+    private void Refresh()
     {
-        if (pane.Content?.CloseWarning is { } warning && !Prompts.Confirm("Close pane?", warning, "Close"))
-        {
-            return;
-        }
-        workspace.Panes.ClosePane(pane.Id);
+        // More than one session is not a window of one session only (the
+        // owner, on the Mac, 2026-12-04: "if multiple tabs are combined,
+        // those should have the full app UI").
+        if (standsAlone && panes.Tabs.Count > 1) MakeWhole();
+        var title = panes.FocusedPane.SelectedTab?.Title;
+        var wanted = title is null ? "Toolbox" : $"{title} - Toolbox";
+        if (Title != wanted) Title = wanted;
+        RefreshCommands();
+        NoteTabs();
     }
+
+    /// <summary>What this workspace is called in another's "Move to Workspace".</summary>
+    private string WorkspaceName => panes.FocusedPane.SelectedTab?.Title ?? "Toolbox";
 
     // ----- What is possible right now -----
 
-    // Each is asked of a workspace: the tab in front for this window's menu,
-    // toolbar and shortcuts, and a window of its own for the shortcuts there.
+    /// <summary>Something to close: a tab, or an empty pane among others.</summary>
+    private bool CanCloseTab => panes.FocusedPane.SelectedTab is not null || panes.PaneCount > 1;
 
-    private static bool CanClosePane(Workspace workspace) =>
-        workspace.Panes.FocusedPane.Content is not null || workspace.Panes.PaneCount > 1;
+    private bool CanClosePane => panes.PaneCount > 1 || panes.FocusedPane.Tabs.Count > 0;
 
-    /// <summary>The connection behind the focused pane, if any.</summary>
-    private static Connection? FocusedConnection(Workspace workspace) => workspace.Panes.FocusedPane.Content?.Connection;
+    /// <summary>The connection behind the session showing in the focused pane, if any.</summary>
+    private Connection? FocusedConnection => panes.FocusedPane.Content?.Connection;
 
-    private static bool CanBrowseFiles(Workspace workspace) =>
-        FocusedConnection(workspace) is { } connection && (connection.Kind.UsesSsh() || connection.Kind.IsFileTransfer());
+    private bool CanBrowseFiles =>
+        FocusedConnection is { } connection && (connection.Kind.UsesSsh() || connection.Kind.IsFileTransfer());
 
-    /// <summary>The focused pane's session if its text can be searched (a terminal).</summary>
-    private static ISearchablePane? Searchable(Workspace workspace) => workspace.Panes.FocusedPane.Content as ISearchablePane;
-
-    private ISearchablePane? FocusedSearchable => Searchable(current);
+    /// <summary>The session showing in the focused pane if its text can be searched (a terminal).</summary>
+    private ISearchablePane? FocusedSearchable => panes.FocusedPane.Content as ISearchablePane;
 
     private void RefreshCommands()
     {
-        if (current is null) return;
-        ClosePaneButton.IsEnabled = CanClosePane(current);
-        BrowseFilesButton.IsEnabled = CanBrowseFiles(current);
+        CloseTabButton.IsEnabled = CanCloseTab;
+        BrowseFilesButton.IsEnabled = CanBrowseFiles;
     }
 
     private void OnMenuOpened(object sender, RoutedEventArgs e)
     {
-        ClosePaneItem.IsEnabled = CanClosePane(current);
-        BrowseFilesItem.IsEnabled = CanBrowseFiles(current);
+        CloseTabItem.IsEnabled = CanCloseTab;
+        ClosePaneItem.IsEnabled = CanClosePane;
+        BrowseFilesItem.IsEnabled = CanBrowseFiles;
         var searchable = FocusedSearchable is not null;
         FindItem.IsEnabled = searchable;
         FindNextItem.IsEnabled = searchable;
         FindPreviousItem.IsEnabled = searchable;
-        FocusNextItem.IsEnabled = Panes.PaneCount > 1;
-        FocusPreviousItem.IsEnabled = Panes.PaneCount > 1;
-        var hasSession = Panes.FocusedPane.Content is not null;
+        FocusNextItem.IsEnabled = panes.PaneCount > 1;
+        FocusPreviousItem.IsEnabled = panes.PaneCount > 1;
+        var pane = panes.FocusedPane;
+        var showing = pane.SelectedTab;
         // Greyed out while the session is on its way up, and for a terminal on this PC.
-        ReconnectItem.IsEnabled = Panes.FocusedPane.Content is { CanReconnect: true };
-        MoveToNewItem.IsEnabled = CanMoveToNewWorkspace(current);
-        MoveToWindowItem.IsEnabled = current.Panes.Contents.Count > 0;
-        WindowsBackItem.IsEnabled = windows.Count > 0;
-
-        // Fills the "Move Pane to Workspace" submenu with the other workspaces.
-        MoveToMenu.Items.Clear();
-        var from = current;
-        foreach (var other in OtherWorkspaces(from))
-        {
-            MoveToMenu.Items.Add(MenuEntry(other.Title.Replace("_", "__"), () => MovePane(from, from.Panes.FocusedPane, other)));
-        }
-        if (MoveToMenu.Items.Count == 0)
-        {
-            MoveToMenu.Items.Add(new MenuItem { Header = "No Other Workspaces", IsEnabled = false });
-        }
-        MoveToMenu.IsEnabled = hasSession;
+        ReconnectItem.IsEnabled = showing is { Content.CanReconnect: true };
+        // Not a pane's only tab: nothing would be left beside the new pane.
+        MoveTabRightItem.IsEnabled = showing is not null && pane.Tabs.Count > 1;
+        MoveTabBelowItem.IsEnabled = showing is not null && pane.Tabs.Count > 1;
+        NextTabItem.IsEnabled = pane.Tabs.Count > 1;
+        PreviousTabItem.IsEnabled = pane.Tabs.Count > 1;
+        RenameTabItem.IsEnabled = showing is not null;
+        MoveToWindowItem.IsEnabled = showing is not null && WorkspaceRules.CanDetach(standsAlone, panes.Tabs.Count);
+        WindowsBackItem.IsEnabled = all.Any(w => w.standsAlone);
 
         // The profiles of the user's Windows Terminal, as its settings name them now.
         TerminalProfilesMenu.Items.Clear();
@@ -385,24 +333,6 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
     private void OnToggleAutomaticUpdates(object sender, RoutedEventArgs e) =>
         Updates.Shared.ChecksAutomatically = !Updates.Shared.ChecksAutomatically;
 
-    /// <summary>
-    /// Installing an update restarts the app. With sessions open that is
-    /// asked about first, the way quitting is; false when the user backs out.
-    /// </summary>
-    internal bool ConfirmRestartForUpdate()
-    {
-        var busy = AllWorkspaces.Sum(w => w.Panes.SessionsToWarnAbout);
-        return busy == 0 || Prompts.Confirm("Install the update now?",
-            $"{busy} active session{(busy == 1 ? "" : "s")} will be disconnected. Toolbox starts again when the update is in.", "Install");
-    }
-
-    /// <summary>Closes the window for an update that is about to install; the question has been asked.</summary>
-    internal void CloseForUpdate()
-    {
-        closingConfirmed = true;
-        Close();
-    }
-
     // ----- View > Remote Desktop -----
 
     private void OnToggleRdpGraphics(object sender, RoutedEventArgs e)
@@ -427,39 +357,37 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
 
     // ----- Menu and toolbar -----
 
-    private void OnNewWorkspace(object sender, RoutedEventArgs e) => Select(AddWorkspace());
+    private void OnNewWorkspace(object sender, RoutedEventArgs e) => NewWorkspace();
     private void OnNewLocalTerminal(object sender, RoutedEventArgs e) => OpenLocalTerminal();
     private void OnNewConnection(object sender, RoutedEventArgs e) => EditConnection(null, null);
     private void OnNewCredential(object sender, RoutedEventArgs e) => EditCredential(null, null);
     private void OnNewProvider(object sender, RoutedEventArgs e) => EditProvider(null, null);
-    private void OnBrowseFiles(object sender, RoutedEventArgs e) => BrowseFocused(current);
-    private void OnReconnect(object sender, RoutedEventArgs e) => Reconnect(current, Panes.FocusedPane);
-    private void OnMoveToWindow(object sender, RoutedEventArgs e) => MoveToOwnWindow(current);
-
-    private void OnWindowsBackToTabs(object sender, RoutedEventArgs e)
-    {
-        foreach (var workspace in windows.ToList()) MoveBackToTabs(workspace);
-    }
-
+    private void OnBrowseFiles(object sender, RoutedEventArgs e) => BrowseFocused();
+    private void OnReconnect(object sender, RoutedEventArgs e) => ReconnectFocused();
+    private void OnMoveTabRight(object sender, RoutedEventArgs e) => MoveTabToNewPane(null, below: false);
+    private void OnMoveTabBelow(object sender, RoutedEventArgs e) => MoveTabToNewPane(null, below: true);
+    private void OnNextTab(object sender, RoutedEventArgs e) => panes.FocusedPane.SelectNeighbor(1);
+    private void OnPreviousTab(object sender, RoutedEventArgs e) => panes.FocusedPane.SelectNeighbor(-1);
+    private void OnMoveTabToWindow(object sender, RoutedEventArgs e) => DetachFocused();
+    private void OnWindowsBackToTabs(object sender, RoutedEventArgs e) => BringWindowsBack();
     private void OnFind(object sender, RoutedEventArgs e) => FocusedSearchable?.Find();
     private void OnFindNext(object sender, RoutedEventArgs e) => FocusedSearchable?.FindNext();
     private void OnFindPrevious(object sender, RoutedEventArgs e) => FocusedSearchable?.FindPrevious();
     private void OnSyncProviders(object sender, RoutedEventArgs e) => SyncAllProviders();
-    private void OnClosePane(object sender, RoutedEventArgs e) => CloseFocusedPane(current);
-    private void OnCloseWorkspace(object sender, RoutedEventArgs e) => CloseWorkspace(current);
-    private void OnExit(object sender, RoutedEventArgs e) => Close();
-    private void OnToggleSidebar(object sender, RoutedEventArgs e) => SetSidebarVisible(!AppSettings.Shared.SidebarVisible);
+    private void OnCloseTab(object sender, RoutedEventArgs e) => CloseFocusedTab();
+    private void OnClosePane(object sender, RoutedEventArgs e) => CloseFocusedPane();
+    private void OnCloseWorkspace(object sender, RoutedEventArgs e) => Close();
+    private void OnExit(object sender, RoutedEventArgs e) => Quit();
+    private void OnToggleSidebar(object sender, RoutedEventArgs e) => ToggleSidebar();
+    private void OnSearchConnections(object sender, RoutedEventArgs e) => SearchConnections();
     private void OnTextBigger(object sender, RoutedEventArgs e) => ThemeStore.Shared.FontSize += 1;
     private void OnTextSmaller(object sender, RoutedEventArgs e) => ThemeStore.Shared.FontSize -= 1;
     private void OnTextReset(object sender, RoutedEventArgs e) => ThemeStore.Shared.FontSize = AppSettings.DefaultFontSize;
-    private void OnSplitRight(object sender, RoutedEventArgs e) => Panes.Split(SplitAxis.Horizontal);
-    private void OnSplitDown(object sender, RoutedEventArgs e) => Panes.Split(SplitAxis.Vertical);
-    private void OnFocusNext(object sender, RoutedEventArgs e) => Panes.FocusNeighbor(1);
-    private void OnFocusPrevious(object sender, RoutedEventArgs e) => Panes.FocusNeighbor(-1);
-    private void OnMovePaneToNewWorkspace(object sender, RoutedEventArgs e) => MovePaneToNewWorkspace();
-    private void OnRenameWorkspace(object sender, RoutedEventArgs e) => RenameWorkspace(current);
-    private void OnNextWorkspace(object sender, RoutedEventArgs e) => SelectNeighbor(1);
-    private void OnPreviousWorkspace(object sender, RoutedEventArgs e) => SelectNeighbor(-1);
+    private void OnSplitRight(object sender, RoutedEventArgs e) => panes.Split(SplitAxis.Horizontal);
+    private void OnSplitDown(object sender, RoutedEventArgs e) => panes.Split(SplitAxis.Vertical);
+    private void OnFocusNext(object sender, RoutedEventArgs e) => panes.FocusNeighbor(1);
+    private void OnFocusPrevious(object sender, RoutedEventArgs e) => panes.FocusNeighbor(-1);
+    private void OnRenameTab(object sender, RoutedEventArgs e) => RenameFocusedTab();
     private void OnLockVault(object sender, RoutedEventArgs e) => VaultManager.Shared.Lock();
 
     private void OnAbout(object sender, RoutedEventArgs e) =>
@@ -482,14 +410,24 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
         }
     }
 
-    private void CloseFocusedPane(Workspace workspace)
+    private void RenameFocusedTab()
     {
-        if (CanClosePane(workspace)) ClosePane(workspace, workspace.Panes.FocusedPane);
+        if (Target() is { } target) RenameTab(target.Tab);
     }
 
-    private void BrowseFocused(Workspace workspace)
+    private void DetachFocused()
     {
-        if (CanBrowseFiles(workspace) && FocusedConnection(workspace) is { } connection) OpenFiles(connection);
+        if (Target() is { } target) Detach(target.Tab);
+    }
+
+    private void ReconnectFocused()
+    {
+        if (Target() is { } target) Reconnect(target.Tab);
+    }
+
+    private void BrowseFocused()
+    {
+        if (CanBrowseFiles && FocusedConnection is { } connection) OpenFiles(connection);
     }
 
     private async void SyncAllProviders() => await ProviderSync.Shared.SyncAllAsync(automatic: false);
@@ -506,30 +444,116 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
     }
 
     /// <summary>
-    /// App shortcuts. They use Ctrl+Shift and Alt+Shift so that plain Ctrl+letter
-    /// keys keep going to the terminal, where they are control characters.
-    /// The ones that act on a session or its pane are bound for this window
-    /// and for every workspace window alike (BindSessionShortcuts); the ones
-    /// here are about the things only this window has.
+    /// App shortcuts, for a workspace window and for a window of its
+    /// sessions only alike (which has no menu to find them in). They use
+    /// Ctrl+Shift, Ctrl+Alt and Alt+Shift so that plain Ctrl+letter keys
+    /// keep going to the terminal, where they are control characters. The
+    /// Mac's ⌘ is Ctrl+Shift here, its ⌘⇧ Ctrl+Alt, and its ⌥⌘ Alt+Shift,
+    /// where the pane actions are too.
     /// </summary>
     private void BindShortcuts()
     {
         const ModifierKeys ctrlShift = ModifierKeys.Control | ModifierKeys.Shift;
-        Shortcut(this, Key.T, ctrlShift, () => Select(AddWorkspace()));
-        Shortcut(this, Key.N, ctrlShift, () => EditConnection(null, null));
-        Shortcut(this, Key.R, ctrlShift, SyncAllProviders);
-        Shortcut(this, Key.B, ctrlShift, () => SetSidebarVisible(!AppSettings.Shared.SidebarVisible));
-        Shortcut(this, Key.Tab, ModifierKeys.Control, () => SelectNeighbor(1));
-        Shortcut(this, Key.Tab, ctrlShift, () => SelectNeighbor(-1));
-        BindSessionShortcuts(this, () => current);
+        const ModifierKeys altShift = ModifierKeys.Alt | ModifierKeys.Shift;
+        const ModifierKeys ctrlAlt = ModifierKeys.Control | ModifierKeys.Alt;
+        Shortcut(Key.N, altShift, () => NewWorkspace());
+        Shortcut(Key.N, ctrlShift, () => EditConnection(null, null));
+        Shortcut(Key.R, ctrlShift, SyncAllProviders);
+        Shortcut(Key.B, ctrlShift, ToggleSidebar);
+        Shortcut(Key.F, altShift, SearchConnections);
+        Shortcut(Key.T, ctrlAlt, () => OpenLocalTerminal());
+        Shortcut(Key.F, ctrlAlt, BrowseFocused);
+        Shortcut(Key.F, ctrlShift, () => FocusedSearchable?.Find());
+        Shortcut(Key.G, ctrlShift, () => FocusedSearchable?.FindNext());
+        Shortcut(Key.G, ctrlAlt, () => FocusedSearchable?.FindPrevious());
+        // Tabs: the ones of the pane that has the focus.
+        Shortcut(Key.W, ctrlShift, CloseFocusedTab);
+        Shortcut(Key.W, altShift, CloseFocusedPane);
+        Shortcut(Key.W, ctrlAlt, Close);
+        Shortcut(Key.Tab, ModifierKeys.Control, () => panes.FocusedPane.SelectNeighbor(1));
+        Shortcut(Key.Tab, ctrlShift, () => panes.FocusedPane.SelectNeighbor(-1));
+        Shortcut(Key.M, ctrlShift, () => MoveTabToNewPane(null, below: false));
+        Shortcut(Key.R, ctrlAlt, RenameFocusedTab);
+        Shortcut(Key.R, altShift, ReconnectFocused);
+        // Panes.
+        Shortcut(Key.OemPlus, altShift, () => panes.Split(SplitAxis.Horizontal));
+        Shortcut(Key.OemMinus, altShift, () => panes.Split(SplitAxis.Vertical));
+        Shortcut(Key.OemCloseBrackets, ctrlShift, () => panes.FocusNeighbor(1));
+        Shortcut(Key.OemOpenBrackets, ctrlShift, () => panes.FocusNeighbor(-1));
+        Shortcut(Key.OemPlus, ModifierKeys.Control, () => ThemeStore.Shared.FontSize += 1);
+        Shortcut(Key.Add, ModifierKeys.Control, () => ThemeStore.Shared.FontSize += 1);
+        Shortcut(Key.OemMinus, ModifierKeys.Control, () => ThemeStore.Shared.FontSize -= 1);
+        Shortcut(Key.Subtract, ModifierKeys.Control, () => ThemeStore.Shared.FontSize -= 1);
+        Shortcut(Key.D0, ModifierKeys.Control, () => ThemeStore.Shared.FontSize = AppSettings.DefaultFontSize);
+        Shortcut(Key.NumPad0, ModifierKeys.Control, () => ThemeStore.Shared.FontSize = AppSettings.DefaultFontSize);
+    }
+
+    private void Shortcut(Key key, ModifierKeys modifiers, Action action) =>
+        InputBindings.Add(new KeyBinding(new RelayCommand(action), key, modifiers));
+
+    // ----- Search: the sidebar's filter, at the other end of the window -----
+
+    private void OnSearchChanged(object sender, TextChangedEventArgs e)
+    {
+        var text = SearchBox.Text;
+        SearchHint.Visibility = text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (standsAlone) return;
+        Sidebar.SetFilter(text);
+        // What is searched for is found in the sidebar: it has to be there.
+        if (text.Length > 0 && !sidebarShown) SetSidebarVisible(true);
+    }
+
+    private void OnSearchKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            // Return and the down arrow go on into the list of what was found.
+            case Key.Enter or Key.Down:
+                e.Handled = Sidebar.TakeKeyboardInList();
+                break;
+            case Key.Escape when SearchBox.Text.Length > 0:
+                SearchBox.Clear();
+                e.Handled = true;
+                break;
+        }
+    }
+
+    /// <summary>View > Search Connections: the keyboard into the toolbar's field.</summary>
+    private void SearchConnections()
+    {
+        if (standsAlone) return;
+        SearchBox.Focus();
+        SearchBox.SelectAll();
     }
 
     // ----- Sidebar and window placement -----
 
+    /// <summary>Whether this window shows its sidebar (a window of its sessions only never does).</summary>
+    private bool sidebarShown = true;
+
+    private bool sidebarAttached;
+
+    /// <summary>
+    /// View > Toggle Sidebar. A window of its session only has no sidebar to
+    /// show by itself: the whole workspace comes back, sidebar open.
+    /// </summary>
+    private void ToggleSidebar()
+    {
+        if (standsAlone) MakeWhole();
+        else SetSidebarVisible(!sidebarShown);
+    }
+
     private void SetSidebarVisible(bool visible, bool remember = true)
     {
+        sidebarShown = visible;
         if (visible)
         {
+            // A window that was only its sessions gets its list when it is first asked for.
+            if (!sidebarAttached)
+            {
+                sidebarAttached = true;
+                Sidebar.Attach(this);
+            }
             SidebarColumn.MinWidth = 220;
             SidebarColumn.Width = new GridLength(Math.Clamp(AppSettings.Shared.SidebarWidth, 220, 520));
             Sidebar.Visibility = Visibility.Visible;
@@ -576,7 +600,8 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
         return IntPtr.Zero;
     }
 
-    private void RestorePlacement()
+    /// <summary>Puts the window where it was when a workspace was last closed, if that is still on a screen.</summary>
+    internal void RestorePlacement()
     {
         if (AppSettings.Shared.Window is not { } saved || saved.Width < 400 || saved.Height < 300) return;
         // Only if it still lands on a screen that exists.
@@ -595,31 +620,55 @@ internal partial class MainWindow : Window, Sidebar.ISidebarHost
 
     private void OnClosing(object? sender, CancelEventArgs e)
     {
-        if (!closingConfirmed)
+        if (!closingConfirmed && !quitting)
         {
-            var busy = AllWorkspaces.Sum(w => w.Panes.SessionsToWarnAbout);
-            if (busy > 0 && !Prompts.Confirm("Quit Toolbox?",
-                                             $"{busy} active session{(busy == 1 ? "" : "s")} will be disconnected.", "Quit"))
+            var busy = panes.SessionsToWarnAbout;
+            // The last window there is closes the app with it.
+            var last = all.Count == 1;
+            if (busy > 0 && !Prompts.Confirm(last ? "Quit Toolbox?" : $"Close “{WorkspaceName}”?",
+                                             $"{busy} active session{(busy == 1 ? "" : "s")} will be disconnected.",
+                                             last ? "Quit" : "Close"))
             {
                 e.Cancel = true;
                 return;
             }
             closingConfirmed = true;
         }
-        var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
-        AppSettings.Shared.Window = new WindowPlacement
+        if (!standsAlone)
         {
-            Left = bounds.Left,
-            Top = bounds.Top,
-            Width = bounds.Width,
-            Height = bounds.Height,
-            Maximized = WindowState == WindowState.Maximized,
-        };
-        // The workspaces that are windows of their own go with the app: the
-        // question above covered their sessions, so they close without one.
-        foreach (var workspace in windows.ToList()) workspace.Window?.Close();
-        foreach (var workspace in workspaces) workspace.Panes.TerminateAll();
+            var bounds = WindowState == WindowState.Normal ? new Rect(Left, Top, Width, Height) : RestoreBounds;
+            AppSettings.Shared.Window = new WindowPlacement
+            {
+                Left = bounds.Left,
+                Top = bounds.Top,
+                Width = bounds.Width,
+                Height = bounds.Height,
+                Maximized = WindowState == WindowState.Maximized,
+            };
+        }
+        panes.TerminateAll();
         // Local terminals are another program's windows: they get a moment to close.
         LocalTerminalPane.FinishAll(TimeSpan.FromSeconds(1.5));
     }
+
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        panes.Dispose();
+        Sidebar.Detach();
+        Unregister();
+    }
+}
+
+/// <summary>A command that just runs a delegate, for keyboard shortcuts.</summary>
+internal sealed class RelayCommand(Action run, Func<bool>? canRun = null) : ICommand
+{
+    public event EventHandler? CanExecuteChanged
+    {
+        add => CommandManager.RequerySuggested += value;
+        remove => CommandManager.RequerySuggested -= value;
+    }
+
+    public bool CanExecute(object? parameter) => canRun?.Invoke() ?? true;
+
+    public void Execute(object? parameter) => run();
 }

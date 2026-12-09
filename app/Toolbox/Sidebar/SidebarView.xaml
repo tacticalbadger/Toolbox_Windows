@@ -8,7 +8,8 @@
     <DockPanel>
         <Grid DockPanel.Dock="Top" Margin="10,8,8,6">
             <TextBox x:Name="Filter" AutomationProperties.AutomationId="SidebarFilter"
-                     AutomationProperties.Name="Filter" TextChanged="OnFilterChanged" />
+                     AutomationProperties.Name="Filter" TextChanged="OnFilterChanged"
+                     PreviewKeyDown="OnFilterKeyDown" />
             <TextBlock x:Name="FilterHint" Text="Filter" IsHitTestVisible="False" Margin="11,0,0,0"
                        VerticalAlignment="Center" Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
         </Grid>

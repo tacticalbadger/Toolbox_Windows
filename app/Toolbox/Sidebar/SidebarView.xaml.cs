@@ -40,20 +40,147 @@ internal partial class SidebarView : UserControl, IDragTarget
         InitializeComponent();
         expanded = new HashSet<string>(AppSettings.Shared.ExpandedNodes ?? [LibraryId]);
         Tree.ItemsSource = roots;
-        model.Changed += Rebuild;
-        model.FolderMoved += OnFolderMoved;
-        sync.Changed += Rebuild;
         Loaded += (_, _) => DragController.Register(this);
         Unloaded += (_, _) => DragController.Unregister(this);
     }
 
+    /// <summary>
+    /// Gives the sidebar its window and its list. Until then it shows
+    /// nothing and listens to nothing: a window of its sessions only has a
+    /// sidebar it never shows.
+    /// </summary>
     public void Attach(ISidebarHost owner)
     {
+        if (host is not null) return;
         host = owner;
+        model.Changed += Rebuild;
+        model.FolderMoved += OnFolderMoved;
+        sync.Changed += Rebuild;
         Rebuild();
     }
 
+    /// <summary>The sidebar's window is gone: it stops following the connections.</summary>
+    public void Detach()
+    {
+        DragController.Unregister(this);
+        if (host is null) return;
+        host = null;
+        model.Changed -= Rebuild;
+        model.FolderMoved -= OnFolderMoved;
+        sync.Changed -= Rebuild;
+    }
+
     public void FocusFilter() => Filter.Focus();
+
+    // ----- The filter, which has two fields -----
+
+    /// <summary>
+    /// The filter's text changed in this sidebar. The toolbar's search
+    /// field is the same filter at the other end of the window, and shows
+    /// the same text.
+    /// </summary>
+    public event Action<string>? FilterChanged;
+
+    /// <summary>What the filter field holds.</summary>
+    public string FilterText => Filter.Text;
+
+    /// <summary>Filters by a text typed elsewhere: the toolbar's search field.</summary>
+    public void SetFilter(string text)
+    {
+        if (Filter.Text != text) Filter.Text = text;
+    }
+
+    /// <summary>The rows of the tree as they are listed now, folders that are closed not gone into.</summary>
+    private List<SidebarNode> ListedRows()
+    {
+        var rows = new List<SidebarNode>();
+        void Walk(IEnumerable<SidebarNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                rows.Add(node);
+                if (node.IsContainer && node.IsExpanded) Walk(node.Children);
+            }
+        }
+        Walk(roots);
+        return rows;
+    }
+
+    /// <summary>
+    /// Moves the keyboard from a filter field into the list. With a filter
+    /// set, the first connection found is selected, so that Return opens it
+    /// and the arrows go on from there; without one, whatever was selected
+    /// stays so. A first Return never connects by itself. Says whether
+    /// there was a list to go into.
+    /// </summary>
+    public bool TakeKeyboardInList()
+    {
+        var rows = ListedRows();
+        if (rows.Count == 0) return false;
+        if (filter.Trim().Length > 0 || Tree.SelectedItem is null)
+        {
+            var index = FirstToSelect(rows.Select(r => r.Kind).ToList());
+            if (index >= 0) rows[index].IsSelected = true;
+        }
+        Tree.Focus();
+        // The row itself takes the keyboard once the tree has built it.
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (Tree.SelectedItem is not SidebarNode selected || RowOf(selected) is not { } row) return;
+            row.BringIntoView();
+            row.Focus();
+        }, System.Windows.Threading.DispatcherPriority.Loaded);
+        return true;
+    }
+
+    /// <summary>The tree's row for a node, when the tree has built it (it builds only what is on screen).</summary>
+    private TreeViewItem? RowOf(SidebarNode node)
+    {
+        var path = new List<SidebarNode>();
+        for (var step = node; step is not null; step = step.Parent) path.Insert(0, step);
+        ItemsControl parent = Tree;
+        TreeViewItem? row = null;
+        foreach (var step in path)
+        {
+            row = parent.ItemContainerGenerator.ContainerFromItem(step) as TreeViewItem;
+            if (row is null) return null;
+            parent = row;
+        }
+        return row;
+    }
+
+    /// <summary>What is selected in the list, by name, and how many rows it has: for the checks.</summary>
+    public string ListDescription =>
+        $"rows={ListedRows().Count} selected=[{(Tree.SelectedItem as SidebarNode)?.Title}] keyboard={Tree.IsKeyboardFocusWithin}";
+
+    /// <summary>Return in the list, as the keyboard makes it: opens what is selected. For the checks.</summary>
+    public void PressReturnInList()
+    {
+        if (Tree.SelectedItem is SidebarNode node) ActivateFromKeyboard(node);
+    }
+
+    private void ActivateFromKeyboard(SidebarNode node)
+    {
+        if (node.Kind is SidebarNodeKind.Folder or SidebarNodeKind.Group) node.IsExpanded = !node.IsExpanded;
+        else Activate(node);
+    }
+
+
+    /// <summary>
+    /// The row that going from a filter field into the list selects: the
+    /// first connection found, else the first row that is not a heading;
+    /// -1 when there is none.
+    /// </summary>
+    internal static int FirstToSelect(IReadOnlyList<SidebarNodeKind> rows)
+    {
+        var fallback = -1;
+        for (var i = 0; i < rows.Count; i++)
+        {
+            if (rows[i] == SidebarNodeKind.Connection) return i;
+            if (fallback < 0 && rows[i] != SidebarNodeKind.Group) fallback = i;
+        }
+        return fallback;
+    }
 
     // ----- Tree -----
 
@@ -245,10 +372,28 @@ internal partial class SidebarView : UserControl, IDragTarget
 
     private void OnFilterChanged(object sender, TextChangedEventArgs e)
     {
+        if (filter == Filter.Text) return;
         filter = Filter.Text;
         FilterHint.Visibility = filter.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
-        Rebuild();
+        if (host is not null) Rebuild();
+        FilterChanged?.Invoke(filter);
     }
+
+    /// <summary>Return and the down arrow go on into the list of what was found; Escape empties the filter.</summary>
+    private void OnFilterKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Enter or Key.Down:
+                e.Handled = TakeKeyboardInList();
+                break;
+            case Key.Escape when Filter.Text.Length > 0:
+                Filter.Clear();
+                e.Handled = true;
+                break;
+        }
+    }
+
 
     private void OnSelectionChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
     {
@@ -299,8 +444,7 @@ internal partial class SidebarView : UserControl, IDragTarget
         if (e.Key == Key.Enter)
         {
             e.Handled = true;
-            if (node.Kind is SidebarNodeKind.Folder or SidebarNodeKind.Group) node.IsExpanded = !node.IsExpanded;
-            else Activate(node);
+            ActivateFromKeyboard(node);
         }
         else if (e.Key == Key.Delete)
         {
@@ -494,7 +638,7 @@ internal partial class SidebarView : UserControl, IDragTarget
 
     private (SidebarNode Node, string? Folder)? TargetAt(Point screen, DragPayload payload)
     {
-        if (payload.PaneId is not null || !IsVisible || PresentationSource.FromVisual(Tree) is null) return null;
+        if (payload.TabId is not null || !IsVisible || PresentationSource.FromVisual(Tree) is null) return null;
         var point = Tree.PointFromScreen(screen);
         if (point.X < 0 || point.Y < 0 || point.X > Tree.ActualWidth || point.Y > Tree.ActualHeight) return null;
         var target = DropTargetFor(NodeAt(Tree.InputHitTest(point)));

@@ -65,7 +65,7 @@ internal sealed class Updates
 
     private static readonly TimeSpan CheckEvery = TimeSpan.FromHours(24);
 
-    private MainWindow? window;
+    private bool started;
     private IUpdateSource? source;
     private string publicKey = PublicKey;
     private int currentBuild = AppInfo.Build;
@@ -93,9 +93,9 @@ internal sealed class Updates
     }
 
     /// <summary>Decides whether this run looks for updates, and starts the daily look if it does.</summary>
-    public void Start(MainWindow owner)
+    public void Start()
     {
-        window = owner;
+        started = true;
         if (!AppPaths.UsesDefaultStore)
         {
             // A run against a store named in the environment is a test run.
@@ -159,7 +159,7 @@ internal sealed class Updates
     /// </summary>
     private async Task CheckAsync(bool quiet)
     {
-        if (checking || source is null || window is null) return;
+        if (checking || source is null || !started) return;
         checking = true;
         try
         {
@@ -210,7 +210,7 @@ internal sealed class Updates
 
     private async Task InstallAsync(UpdateFeed feed, UpdatePackage package)
     {
-        if (window is null || source is null) return;
+        if (!started || source is null) return;
         var installed = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
         if (!UpdateInstaller.CanWrite(installed))
         {
@@ -221,7 +221,7 @@ internal sealed class Updates
             return;
         }
         // Installing restarts the app: asked before anything is downloaded.
-        if (!installsWithoutAsking && !window.ConfirmRestartForUpdate()) return;
+        if (!installsWithoutAsking && !MainWindow.ConfirmRestartForUpdate()) return;
 
         var folder = Path.Combine(AppPaths.UpdatesDirectory, $"{feed.Version}-{feed.Build}");
         Directory.CreateDirectory(folder);
@@ -257,7 +257,7 @@ internal sealed class Updates
         start.ArgumentList.Add(installed);
         start.ArgumentList.Add(Environment.ProcessId.ToString());
         Process.Start(start)?.Dispose();
-        window.CloseForUpdate();
+        MainWindow.CloseAllForUpdate();
     }
 
     /// <summary>

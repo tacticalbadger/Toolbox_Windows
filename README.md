@@ -1,7 +1,7 @@
 # Toolbox for Windows
 
-A client for the servers you touch every day: SSH sessions in split panes
-and workspace tabs (the part Termius gets right), plus RDP and file
+A client for the servers you touch every day: SSH sessions in tabs and
+split panes (the part Termius gets right), plus RDP and file
 transfer with a credential vault, identities and 1Password and Active
 Directory sync (the part Royal TS gets right). Rust for the connection
 engine, C# and WPF for the app.
@@ -11,6 +11,10 @@ This is the Windows port of the macOS Toolbox app
 "What works" and "Not there yet" below. The Mac app is preserved in this
 repository's history (commit `3462de1`) as the reference for the port.
 `CLAUDE.md` holds the decisions, machine setup and current state.
+
+**Version numbers are the Mac app's since 0.6.3**: a Windows release has
+the number of the Mac release it matches. Until then the two were
+numbered apart, which is why 0.5.0 here is followed by 0.6.3.
 
 ## Download
 
@@ -183,44 +187,86 @@ the app.
 
 ## What works
 
-- Every connection opens in a workspace tab of its own, named after it:
-  SSH, remote desktop, file transfer and local terminals alike. Put
-  sessions side by side when you want to: split a pane and open into the
-  empty half, drop a connection from the sidebar on a pane's edge, or move
-  a pane to another workspace from its header's menu or the Pane menu (the
-  session keeps running). Rearrange by dragging a pane's header onto
-  another pane's edge (split there) or middle (trade places). Divider
-  positions are kept when panes come and go. Double-click a tab to give
-  it a name of your own; clear the name to go back to the automatic one.
-- A session that you end (signing out of a remote desktop, logging out of
-  a shell) closes its pane by itself, and a tab closes when its last
-  session ends or is moved away. Any other end leaves the pane where it
-  is, with the reason in it: a connection that failed or was lost, and a
-  remote desktop that its host ended (a time limit, another connection
-  taking the session over, an administrator, Disconnect chosen in the
-  session).
-- Reconnect: right-click the strip above a session and choose Reconnect,
-  or Pane ▸ Reconnect (Alt+Shift+R). Once a session is over, a right-click
-  anywhere in its pane brings up the same menu, and the pane says so. The
-  session is connected again where it is, in the same tab or pane, by the
-  connection as it is saved now and with credentials found again as on a
-  first connect. It also works on a session that is running: a remote
-  desktop whose host has locked is back at the desktop without the
-  password typed at its lock screen, since a new connection signs in. A
-  terminal keeps what was on screen and its scrollback (a running shell
-  is ended, after a question); a file browser comes back in the folder
-  it was showing. Not for terminals on this PC.
-- A tab dragged out of the tab row (or sent out with its menu's Move to
-  New Window, or Workspace ▸ Move to New Window) is a window of its
-  sessions only: the title bar with its three buttons, and the sessions.
-  No menu, no sidebar, no toolbar, no tabs. The app's window keeps
-  everything, and the sessions go on running through the move. Move
-  Window Back to Tabs, in the menu of the strip above a session, makes it
-  the last tab again; Workspace ▸ Move Windows Back to Tabs brings back
-  every such window at once. The shortcuts for panes and sessions work in
-  such a window (split, close, find, reconnect); a session opened from
-  one goes to the app's window, and the window closes when its last
-  session does.
+- A workspace window with the connections in a sidebar and the sessions
+  beside it, every session a tab: SSH terminals, remote desktops, file
+  browsers and terminals on this PC. The tab is all there is above a
+  session, and the one handle it has. A session that you end (signing out
+  of a remote desktop, logging out of a shell) closes its tab by itself.
+  Any other end leaves the tab where it is, with the reason in the
+  session: a connection that failed or was lost, and a remote desktop that
+  its host ended (a time limit, another connection taking the session
+  over, an administrator, Disconnect chosen in the session).
+- Sessions side by side, for a wide screen: drag a tab onto the left,
+  right, top or bottom of what is showing and the window splits there,
+  with that session in the new pane. Every pane has tabs of its own, so
+  three panes across a wide screen can each hold several sessions. Drag a
+  tab onto another pane's tabs or its middle to move it there, and along
+  its own strip to put it elsewhere. A connection dragged out of the
+  sidebar lands the same way: on an edge in a new pane, anywhere else as a
+  tab of that pane. The part of the pane a drop would take is shown while
+  you drag, and the tab's name follows the mouse. A pane whose last tab is
+  closed or dragged away closes, and the others take its room; panes that
+  share the room evenly go on doing so when one is added (three across
+  are thirds), and a divider you have dragged keeps its place. Without the
+  mouse: Pane ▸ Move Tab to New Pane on the Right (Ctrl+Shift+M) and
+  Below, also in a tab's menu, and Split Right and Split Down, which make
+  an empty pane for the next session or a dragged tab (whatever is
+  dropped on an empty pane, anywhere on it, goes into it). Sessions
+  follow their pane: terminals reflow and remote desktops are asked for
+  the new pixel size, the ones behind another tab too. On a laptop none
+  of this is in the way: one pane, a row of tabs.
+- A new session opens as a tab of the pane that has the focus, at the end
+  of its strip, named after the session. Which pane that is shows in its
+  strip: the tab showing there is underlined. The dot on a tab is green
+  while its session runs and orange when it is over and waits to be
+  reconnected, which is how a session that dropped behind another tab
+  shows. Click a tab to show it, or use Window ▸ Show Next Tab and Show
+  Previous Tab (Ctrl+Tab, Ctrl+Shift+Tab) for the tabs of the pane in
+  focus and Ctrl+Shift+] and Ctrl+Shift+[ to go from pane to pane; with
+  more tabs than fit, the strip scrolls and a button at its end lists
+  them all. Close a tab with its ×, the middle mouse button or
+  Ctrl+Shift+W, after a question when that interrupts something; File ▸
+  Close Pane (Alt+Shift+W) closes a pane with all its tabs. Double-click
+  a tab (or press Ctrl+Alt+R) to give it a name of your own; an empty
+  name goes back to the automatic one.
+- A search field at the right end of the toolbar filters the connections
+  by name, host, user or folder, as the filter above the sidebar does: the
+  two are one filter and show the same text. View ▸ Search Connections
+  (Alt+Shift+F) puts the keyboard in it. Return or the down arrow in
+  either field goes on into the list with the first connection found
+  selected, and Return there opens it; Escape empties the field.
+- A second workspace is yours to ask for: File ▸ New Workspace
+  (Alt+Shift+N) opens another window with a sidebar and panes of its own.
+  A tab moves from one workspace to another when it is dragged onto a pane
+  or a strip of the other, or with Move to Workspace in the tab's menu.
+  Closing a window ends its sessions, after a question when that
+  interrupts something; the app ends with its last window, and File ▸
+  Exit closes them all at once.
+- Reconnect: right-click a session's tab and choose Reconnect, or Pane ▸
+  Reconnect (Alt+Shift+R). Once a session is over, a right-click anywhere
+  in it brings up the same menu, and the session says so. It is connected
+  again where it is, in the same tab, by the connection as it is saved
+  now and with credentials found again as on a first connect. It also
+  works on a session that is running: a remote desktop whose host has
+  locked is back at the desktop without the password typed at its lock
+  screen, since a new connection signs in. A terminal keeps what was on
+  screen and its scrollback (a running shell is ended, after a question);
+  a file browser comes back in the folder it was showing. Not for
+  terminals on this PC.
+- A tab dragged out of the app's windows altogether (or sent out with
+  Move Tab to New Window, in the tab's menu and the Window menu) is a
+  window of that session only: the title bar with its three buttons, the
+  tab, and the session. No menu, no sidebar, no toolbar. The window it
+  came from keeps everything, and the session goes on running through the
+  move. Drag the tab back onto a workspace, or use Move Window Back to
+  Tabs in the tab's menu (Window ▸ Move Windows Back to Tabs brings back
+  every such window at once), and it is a tab there again. Show Sidebar in
+  the tab's menu (or Ctrl+Shift+B) makes the window a whole workspace
+  where it is, as does a second tab dropped on it. The shortcuts work in
+  such a window; a session opened while one is in front goes to the
+  workspace window, not into this one, and the window closes when its
+  session does. A tab let go anywhere inside one of the app's windows
+  never becomes a window by accident.
 - SSH terminals (xterm.js in WebView2) with six themes and text-size
   shortcuts, known_hosts shared with Windows OpenSSH, key files (with a
   passphrase prompt), private keys from the vault or 1Password, and the
@@ -311,20 +357,23 @@ the app.
 
 ### Keyboard
 
-App shortcuts use Ctrl+Shift and Alt+Shift so that plain Ctrl+letter keys
-keep going to the terminal.
+App shortcuts use Ctrl+Shift, Ctrl+Alt and Alt+Shift so that plain
+Ctrl+letter keys keep going to the terminal. The ones for tabs are about
+the pane that has the focus. (Ctrl+Shift+T, which opened a workspace tab
+up to 0.5.0, is gone: a tab is always a session now.)
 
 | | |
 |---|---|
-| New workspace / connection | Ctrl+Shift+T / Ctrl+Shift+N |
-| New local terminal | Ctrl+Alt+T |
-| Split right / down | Alt+Shift+= / Alt+Shift+- |
+| New connection / new local terminal | Ctrl+Shift+N / Ctrl+Alt+T |
+| New workspace (another window) | Alt+Shift+N |
+| Search connections | Alt+Shift+F |
+| Next / previous tab | Ctrl+Tab / Ctrl+Shift+Tab |
+| Close tab / pane / workspace | Ctrl+Shift+W / Alt+Shift+W / Ctrl+Alt+W |
+| Rename tab | Ctrl+Alt+R |
+| Move tab to a new pane on the right | Ctrl+Shift+M |
+| Split right / down (an empty pane) | Alt+Shift+= / Alt+Shift+- |
 | Next / previous pane | Ctrl+Shift+] / Ctrl+Shift+[ |
-| Close pane / workspace | Ctrl+Shift+W / Ctrl+Alt+W |
-| Reconnect the session of the pane in use | Alt+Shift+R |
-| Move pane to a new workspace | Ctrl+Shift+M |
-| Next / previous workspace | Ctrl+Tab / Ctrl+Shift+Tab |
-| Rename workspace | Ctrl+Alt+R |
+| Reconnect the session showing in the pane in use | Alt+Shift+R |
 | Find in the terminal / next / previous | Ctrl+Shift+F / Ctrl+Shift+G / Ctrl+Alt+G |
 | Browse files of the focused session | Ctrl+Alt+F (was Ctrl+Shift+F up to 0.2.1) |
 | Sync providers | Ctrl+Shift+R |
@@ -370,9 +419,9 @@ counterpart, because nothing here needs turning into a Control shortcut:
 the keys are Control shortcuts already. From its 0.6.1: a remote desktop
 that is over shows its reason on black, where the Mac keeps the last
 picture of the desktop, darkened, under the words (nothing can be drawn
-over the control's window here); and a workspace's own window goes back
-among the tabs from a menu, not by dragging it there. `CLAUDE.md` has
-the details and the order.
+over the control's window here). Since the bar above a session went
+(0.6.3, there as here), the title a remote shell gives itself is shown
+nowhere for SSH. `CLAUDE.md` has the details and the order.
 
 ## Trying it without real hosts
 
@@ -411,27 +460,41 @@ arrow in the middle, none on the right) and has it ask for nothing from
 the clipboard; `tools\e2e\ui.ps1 cursor -Id RdpPane -X 10` then says
 which cursor Windows shows a tenth of the way across the pane.
 `-RdpArgs '--end-after 10'` has it end every session ten seconds after it
-started, the way a host does over its idle time limit (the pane stays, to
+started, the way a host does over its idle time limit (the tab stays, to
 be reconnected), and `-RdpArgs '--sign-out-after 10'` does it as a
-sign-out (the pane closes). `tools\e2e\servers.ps1 stop -Only ssh` ends
+sign-out (the tab closes). `tools\e2e\servers.ps1 stop -Only ssh` ends
 the SSH server alone, which is a lost connection to every session on it;
 `start -Only ssh` brings it back for a reconnect.
 
 Launch arguments: `--connect <id>`, `--files <id>` and `--local-terminal`
-(all may repeat; the first session takes the empty workspace, every
-further one a tab of its own), `--local-terminal-profile <name>`,
-`--expand-all`, and the testing aids `--demo-move` (the focused pane to a
-new workspace, when it shares one), `--demo-merge` (every other tab's
-sessions into the first workspace), `--demo-select-tab <n>`,
-`--demo-close`, `--demo-split` (splits the focused pane, which resizes
-what is in it), `--demo-find <text>` (searches the focused terminal and
-logs what was found), `--demo-reconnect <secs>` (after that long, logs
-for every pane whether its session is running or over, what a right-click
-in it comes to and what the strip's menu holds, then reconnects every
-session that can be), `--demo-files-open <name>` (opens that folder in
-the first file browser), `--demo-detach-tab <n>` (takes that workspace
-out of the tab row as a window of its own, as dragging its tab out does)
-and `--demo-rejoin-tabs <n>` (puts it back), `--edit-connection <id|new>`,
+(all may repeat; each is a tab of the first window's pane),
+`--local-terminal-profile <name>`, `--expand-all`, and the testing aids.
+Those that name a tab count the tabs of the first window from 1, pane
+after pane in the order of the layout, as they are at that moment; panes
+are counted the same way, and windows in the order they were opened.
+`--demo-drop <tab number or connection id> <pane> <left|right|top|bottom|center|strip>`
+lets a tab or a sidebar connection go on that part of a pane as a drag
+does (may repeat; the first after 3 s, each further one 1.5 s later),
+`--demo-drag-out <n>` lets a tab go outside every window,
+`--demo-split` does Split Right two seconds after launch,
+`--demo-select-tab <n>` shows that tab for three seconds and then the
+last one again (`--demo-select-tab-stay` leaves it showing),
+`--demo-next-tab` does Show Next Tab, `--demo-close-tab <n>` closes that
+tab, `--demo-close` closes the pane in focus with all its tabs,
+`--demo-new-workspace` opens a second workspace and `--demo-move-tab <n>`
+moves that tab into it, `--demo-search <text>` types into the toolbar's
+search field and presses Return there (`--demo-search-open` goes on and
+opens what was found), `--demo-detach-tab <n>` makes that tab a window of
+its own as Move Tab to New Window does, `--demo-terminal-from <n>` opens
+a local terminal from that window, `--demo-toggle-sidebar <n>` asks for
+its sidebar, `--demo-rejoin-tabs <n>` sends it back to the tabs,
+`--demo-window-size <width> <height>` resizes the window seven seconds
+after launch, `--demo-find <text>` (searches the terminal showing in the
+focused pane and logs what was found), `--demo-reconnect <secs>` (after
+that long, logs for every tab whether its session is running or over,
+what a right-click in it comes to and what the tab's menu holds, then
+reconnects every session that can be), `--demo-files-open <name>` (opens
+that folder in the first file browser), `--edit-connection <id|new>`,
 `--edit-credential <id|new>`, `--edit-provider <id|new>`,
 `--set-folder-credential <path>`, `--demo-credential-search <text>`
 (credential pickers open with that search typed),
@@ -457,8 +520,9 @@ against a store named in the environment. Environment overrides:
 
 `docs/SECURITY-REVIEW.md` records the review findings and residual risks,
 with an addendum per security-relevant change (most recently for 0.4.0,
-stored passwords that can be shown and the clipboard's log, and for
-0.4.1, what the test tools may touch when a copy is in real use).
+stored passwords that can be shown and the clipboard's log, for 0.4.1,
+what the test tools may touch when a copy is in real use, and for 0.6.3,
+sessions that share a pane and several windows).
 
 ## License
 

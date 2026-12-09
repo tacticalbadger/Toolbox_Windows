@@ -81,8 +81,9 @@ internal abstract class PaneTree
     /// <summary>
     /// A tree with <paramref name="newLeaf"/> placed on <paramref name="side"/> of
     /// <paramref name="target"/>. When the target already sits in a split along
-    /// that axis the new leaf becomes a sibling and takes half of the target's
-    /// space; otherwise the target is replaced by a two-way split.
+    /// that axis the new leaf becomes a sibling: an equal share for everyone
+    /// if the shares were equal, else half of the target's space. Otherwise
+    /// the target is replaced by a two-way split.
     /// </summary>
     public PaneTree Inserting(Guid newLeaf, Guid target, PaneSide side)
     {
@@ -103,11 +104,23 @@ internal abstract class PaneTree
                     {
                         var kids = split.Children.ToList();
                         var fractions = split.Ratios.ToList();
-                        var share = fractions[index] / 2;
-                        fractions[index] = share;
                         var at = side.Before() ? index : index + 1;
                         kids.Insert(at, new Leaf(newLeaf));
-                        fractions.Insert(at, share);
+                        // Panes that share the room evenly go on doing so
+                        // with one more: three side by side are thirds, not
+                        // a half and two quarters. Where the user dragged a
+                        // divider the sizes are theirs, and the new pane
+                        // takes half of the one it was put beside.
+                        if (fractions.Max() - fractions.Min() < 0.02)
+                        {
+                            fractions = Enumerable.Repeat(1.0 / kids.Count, kids.Count).ToList();
+                        }
+                        else
+                        {
+                            var share = fractions[index] / 2;
+                            fractions[index] = share;
+                            fractions.Insert(at, share);
+                        }
                         return new Split(split.Axis, kids, fractions);
                     }
                 }

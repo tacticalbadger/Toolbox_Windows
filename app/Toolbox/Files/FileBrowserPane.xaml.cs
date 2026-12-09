@@ -119,7 +119,7 @@ internal partial class FileBrowserPane : UserControl, IPaneContent
     /// <summary>
     /// Connected, over, or on its way up has changed. A browser that is not
     /// connected and can be says how: a right-click anywhere in its pane
-    /// brings up the pane's menu.
+    /// brings up its tab's menu.
     /// </summary>
     private void NoteState()
     {

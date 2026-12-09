@@ -5,26 +5,6 @@ using Toolbox.Workspaces;
 
 namespace Toolbox.Tests;
 
-/// <summary>What a workspace's tab is called when the user has not named it.</summary>
-public class TabTitleTests
-{
-    [Fact]
-    public void AnEmptyWorkspaceHasNoTitleOfItsOwn() => Assert.Null(Workspace.TitleFor([]));
-
-    [Fact]
-    public void OneSessionNamesTheTab() => Assert.Equal("web01", Workspace.TitleFor(["web01"]));
-
-    [Fact]
-    public void TwoSessionsAreBothNamed() => Assert.Equal("web01, db02", Workspace.TitleFor(["web01", "db02"]));
-
-    [Fact]
-    public void FurtherSessionsAreCounted()
-    {
-        Assert.Equal("web01, db02 + 1", Workspace.TitleFor(["web01", "db02", "app03"]));
-        Assert.Equal("web01, db02 + 3", Workspace.TitleFor(["web01", "db02", "app03", "app04", "app05"]));
-    }
-}
-
 /// <summary>Folder paths, and what follows a folder when it is renamed or moved.</summary>
 public class FolderMoveTests
 {

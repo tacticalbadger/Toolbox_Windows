@@ -10,8 +10,9 @@ before committing, so the commit describes itself).
 Toolbox is a replacement for Termius + Royal TS for the owner (infra admin
 in a Windows/Active Directory shop; uses Termius, Royal TS/TSX and
 1Password daily; prefers Rust). SSH terminals and local terminals, RDP and
-VNC with dynamic resolution, file transfer; every session in a workspace
-tab of its own, with split panes for putting sessions side by side;
+VNC with dynamic resolution, file transfer; every session a tab, every
+pane with tabs of its own, and a tab dragged to split the window for
+putting sessions side by side;
 connection objects in a Royal-style folder tree, a credential vault, SSH
 key identities, dynamic folders fed by 1Password (`op` CLI) and Active
 Directory, and updates over the air. Royal TS
@@ -41,12 +42,17 @@ parity** (owner, 2026-11-19). Two places to read it:
   0.5.0 (2026-11-24: Sparkle updates), 0.5.1 (2026-12-03: the remote
   desktop's pointer takes the shape the host gives it), 0.6.0
   (2026-12-03, tag on `62246ac`: the clipboard made sturdier and logged,
-  the ⌘ key, stored passwords shown behind an eye) and 0.6.1 (2026-12-04,
-  tag on `318bd34`, `main` at `3f10576`: sessions can be reconnected,
-  ends nobody meant keep their pane, a tab dragged out is a window of its
-  sessions only).
-  Windows 0.3.0 carries those up to 0.5.0, 0.4.0 the two after it, and
-  0.5.0 the Mac's 0.6.1.
+  the ⌘ key, stored passwords shown behind an eye), 0.6.1 (2026-12-04,
+  tag on `318bd34`: sessions can be reconnected, ends nobody meant keep
+  their pane, a tab dragged out is a window of its sessions only), 0.6.2
+  (2026-12-09, tag on `6125ec4`: sessions as tabs of one workspace, a
+  search field in the toolbar) and 0.6.3 (2026-12-09, tag on `32f31d6`,
+  `main` at `3097d87`: tabs on every pane, the tab as all there is above
+  a session, a tab dragged to split the window).
+  Windows 0.3.0 carries those up to 0.5.0, 0.4.0 the two after it,
+  0.5.0 the Mac's 0.6.1, and **0.6.3 the Mac's 0.6.2 and 0.6.3, under
+  the Mac's number** (see Decisions: from here on a Windows release has
+  the number of the Mac release it matches).
   `git ls-remote https://github.com/tacticalbadger/Toolbox.git
   refs/heads/main` says whether it has moved since (the old clone beside
   this one cannot fetch: its `origin` is the old address).
@@ -149,7 +155,9 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
     included, used to close its tab and now stays with the reason and
     "Right-click to reconnect."; only a sign-out closes it. An SSH
     connection that is lost stays too (it closed as a logout before).
-  - **A tab can be dragged out at all, which is new here.** On the Mac
+  - **A tab can be dragged out at all, which is new here.** (Much of
+    this bullet was overtaken by 0.6.3, where every window is a workspace
+    window: see the next entry.) On the Mac
     tabs are the system's and could always be dragged out; the request
     there was about what such a window shows. Windows had one window and
     no way out of it, so the thing itself was built: a tab dragged out
@@ -177,6 +185,74 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
     called its own 0.6.1 because its owner gave the number.)
   - **"Build and push a new release" was taken to mean published**, as
     before.
+- **Parity with the Mac's 0.6.2 and 0.6.3, released as 0.6.3: the Mac's
+  number from here on** (owner, 2026-12-09: "the macos app just updated
+  with some pretty major changes. look at that repo and make the
+  necessary changes here for feature parity. this will be published as
+  the same build as macOS to unify versioning"). No app was named; it
+  was Toolbox (the Toolbox Mac repository had gained 0.6.2 and 0.6.3
+  that day, the Heracles one nothing). What the Mac's owner, who is this
+  owner, had asked of it that day is quoted in the Mac's notes and, in
+  short, here: all sessions in one workspace with a second one "if
+  desired", a search field at the right of the window as Royal TSX has,
+  then, with 0.6.2 in hand, "there is a session bar and a tab, when all
+  that is necessary is the tab. I should be able to drag that tab and
+  split the window", tabs on every pane, and what it is all for: tiled
+  remote desktops and terminals on a 32:9 or 21:9 screen, "but being
+  fully functional for a laptop user or a 16:9 screen". What that came
+  to here, each Claude's call and open to change (nobody was asked in
+  the session):
+  - **"The same build as macOS" was taken to mean the version number**:
+    this release is 0.6.3, the Mac's, and a Windows release has the
+    number of the Mac release it matches from now on. The build number
+    is still this repository's commit count (About says "0.6.3 (build
+    N)", where the Mac's 0.6.3 is its own build 37): updates go by it,
+    it must never go down, and the two repositories do not count alike.
+    If the owner meant the build number too, that takes another way of
+    numbering builds here and is a decision for them.
+  - **"Published" was taken to mean a release on GitHub**, as before.
+  - **Every window is a workspace window now, as on the Mac**: whole
+    (menu, sidebar, toolbar, panes), or showing its session only when it
+    was made from a tab taken out. This replaces "one window with a
+    shared sidebar and workspaces as tabs inside it", Claude's choice of
+    2026-11-18, and with it 0.5.0's `WorkspaceWindow` and most of what
+    that entry says differs from the Mac: a window of its session only
+    keeps its tab, the tab is dragged back onto a workspace, Toggle
+    Sidebar makes such a window whole, and so does a second tab dropped
+    on it (the owner on the Mac, 2026-12-04: "if multiple tabs are
+    combined, those should have the full app UI"). File ▸ New Workspace
+    opens a second window with a sidebar of its own.
+  - **The app ends with its last window.** A window's close button
+    closes that window and asks about its sessions; the last one asks
+    "Quit Toolbox?". File ▸ Exit closes every window after one question.
+    Closing the last whole workspace leaves windows of their session
+    only open, as on the Mac.
+  - **Keys.** The Mac's ⌥⌘ is Alt+Shift here, where the pane actions
+    already were: New Workspace Alt+Shift+N, Close Pane Alt+Shift+W,
+    Search Connections Alt+Shift+F. Close Tab is Ctrl+Shift+W (the key
+    that closed a pane, which was its session), Close Workspace stays
+    Ctrl+Alt+W, Ctrl+Tab and Ctrl+Shift+Tab go through the tabs of the
+    pane in focus (they went through workspaces), Rename Tab is
+    Ctrl+Alt+R, and Move Tab to New Pane on the Right keeps Ctrl+Shift+M
+    (the Mac's ⌘⇧M, which here was Move Pane to New Workspace).
+    Ctrl+Shift+T is gone with the workspace tab it made, as the Mac's ⌘T
+    is.
+  - **Three things the Mac does not have, for Windows' sake.** A window
+    of its session only has no menu bar here, so its tab's menu has Show
+    Sidebar (the Mac's View ▸ Toggle Sidebar, which also works as
+    Ctrl+Shift+B), and the whole window's Window menu has Move Windows
+    Back to Tabs, for all of them at once, where the Mac's item is about
+    the window in front. And what follows the mouse while a tab is
+    dragged is its name on a small plate, a window of its own, where the
+    Mac shows a picture of the tab.
+  - **An empty pane takes what is dropped anywhere on it.** The Mac
+    splits an empty pane at its edges like any other, which leaves the
+    empty pane beside the new one. The owner's complaint was the split
+    button making something "I cannot drag to"; a drop near the edge of
+    the empty pane that makes a third pane is that again.
+  - **Not brought over**: the Mac's testing aids `--demo-control-tab`,
+    `--demo-key`, `--demo-filter-paste` and `--demo-menus` (real keys go
+    through `ui.ps1` here, and the menus are in the automation tree).
 - **The icon is the Mac app's, from its file** (owner, 2026-12-03, later:
   "the icon is still broken for this app. I'd like to use the one for the
   macOS version if possible. look for the file in that repo and use it.
@@ -242,19 +318,21 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
     licence (not required). Whether this use calls for one is the
     owner's to decide.
 - **Data: start fresh on Windows.** Nothing migrated from the Mac.
-- Claude's choices, open to change: one window with a shared sidebar and
-  workspaces as tabs inside it (Windows has no native window tabs);
-  closing the last workspace leaves a fresh one; app shortcuts on
-  Ctrl+Shift / Alt+Shift (README has the table) because Ctrl+letter
-  belongs to the terminal, with the Mac's ⌘ becoming Ctrl+Shift and its
-  ⌘⇧ becoming Ctrl+Alt (so Find is Ctrl+Shift+F as in Windows Terminal,
-  New Local Terminal Ctrl+Alt+T, and Browse Files moved from Ctrl+Shift+F
-  to Ctrl+Alt+F in 0.3.0); RDP certificate problems show the standard
-  Windows warning; nothing but the clipboard is redirected; the window
-  has no Mica backdrop (see the gotchas); Windows versions are numbered
-  on their own (0.2.1 carries the Mac's 0.3.0 changes, 0.3.0 the Mac's
-  0.3.1 to 0.5.0, 0.4.0 the Mac's 0.5.1 and 0.6.0, 0.5.0 the Mac's
-  0.6.1).
+- Claude's choices, open to change: app shortcuts on Ctrl+Shift,
+  Ctrl+Alt and Alt+Shift (README has the table) because Ctrl+letter
+  belongs to the terminal, with the Mac's ⌘ becoming Ctrl+Shift, its
+  ⌘⇧ becoming Ctrl+Alt and, since 0.6.3, its ⌥⌘ becoming Alt+Shift (so
+  Find is Ctrl+Shift+F as in Windows Terminal, New Local Terminal
+  Ctrl+Alt+T, and Browse Files moved from Ctrl+Shift+F to Ctrl+Alt+F in
+  0.3.0); RDP certificate problems show the standard Windows warning;
+  nothing but the clipboard is redirected; the window has no Mica
+  backdrop (see the gotchas). Up to 0.5.0 there was one window with a
+  shared sidebar and workspaces as tabs inside it; 0.6.3 has the Mac's
+  shape (see the entry above). **Version numbers**: up to 0.5.0 Windows
+  versions were numbered on their own (0.2.1 carries the Mac's 0.3.0
+  changes, 0.3.0 the Mac's 0.3.1 to 0.5.0, 0.4.0 the Mac's 0.5.1 and
+  0.6.0, 0.5.0 the Mac's 0.6.1); from 0.6.3 they are the Mac's (owner,
+  2026-12-09).
 - Paths: app data in
   `%APPDATA%\Toolbox\{connections.json,vault.json,vault.key,settings.json}`;
   log and WebView2 profile in `%LOCALAPPDATA%\Toolbox` (`logs\toolbox.log`,
@@ -282,15 +360,22 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
 - `app/Toolbox/` — the WPF project (`net10.0-windows10.0.22621.0`, WPF +
   Windows Forms for the ActiveX host, Fluent theme via `ThemeMode`).
   `App.xaml(.cs)` startup and launch arguments; `MainWindow.xaml(.cs)`
-  menus, tab row, workspaces, shortcuts; `MainWindow.Sessions.cs` opening
-  sessions (and where they go), connecting and reconnecting them, editor
-  and folder actions, testing aids; `MainWindow.Windows.cs` workspaces
-  that are windows of their own, and the shortcuts every window with
-  sessions has.
-  `Workspaces/` (`PaneTree` + `PaneLayout`, `PaneContainer`, `PaneView`,
-  `Workspace`, `WorkspaceWindow` (a workspace taken out of the tab row),
-  `Reconnecting` (with `PaneText`, `PaneMenuPlan`: what a pane's menu
-  holds, `TabTearOff`), `DragController`, `LiveResize`, `IPaneContent`
+  a workspace window: menus, toolbar with the search field, the tab
+  actions, shortcuts, closing; `MainWindow.Sessions.cs` opening sessions
+  (and where they go), connecting and reconnecting them, editor and
+  folder actions, testing aids; `MainWindow.Windows.cs` the app's
+  windows as a set: which are whole and which show their session only,
+  a tab taken out as a window, another workspace, quitting, the log's
+  `tabs:` line.
+  `Workspaces/` (`PaneTree` + `PaneLayout`, `PaneContainer` (the layout,
+  and where a dropped tab goes), `PaneView` (a pane: its tabs and their
+  sessions), `SessionTabBar` (the strip), `SessionTabs.cs` (everything
+  about tabs that needs no window, which is what the tests drive:
+  `SessionTab`, `PaneTabs`, `TabStripLayout`, `PaneDrop` with
+  `PaneDropRule`, `TabDrag`, `WorkspaceRules`, `WorkspaceLine`,
+  `TabMenuPlan`), `Reconnecting` (with `PaneText`), `DragController`
+  (with the drop highlight and the plate that follows the mouse),
+  `LiveResize`, `IPaneContent`
   with `ISearchablePane`, `NativePanePeer`), `Terminal/` (`TerminalPane` for
   SSH, `Theme`; `LocalTerminalPane`, `WindowsTerminal`,
   `EmbeddedWindowHost`, `TerminalLedger` for local terminals), `Files/` (`FileBrowserPane`,
@@ -320,9 +405,13 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
   what its log says, the icon: its sizes, that it fills its square, that
   the built program and the installer carry it; since 0.5.0 which ends
   of a remote desktop close its pane, the connection a reconnect goes
-  by, the terminal's tidy-up before a new shell, what a pane's menu
-  holds, a file browser coming back in its folder, when a dragged tab
-  has left its row, the log's line about tabs and windows).
+  by, the terminal's tidy-up before a new shell, what a tab's menu
+  holds, a file browser coming back in its folder; since 0.6.3 a tab's
+  name and dot, the tabs of a pane and which one shows, how tabs share
+  a strip and where on it a drop lands, where a dropped tab is taken,
+  panes sharing the room evenly, a tab let go outside every window,
+  which window takes new sessions and which closes when emptied, the
+  log's line about panes and tabs, the row a filter's Return selects).
   `tools\build.ps1 test` runs them after
   the Rust tests. The tests have a log of their own
   (`TestSetup`, `%TEMP%\Toolbox.Tests`): before 0.5.0 the app's code
@@ -355,7 +444,9 @@ Swift tree → C# tree: `App/` (delegate, menu) → `App.xaml.cs`,
 ## Dev machine and toolchain
 
 Windows 11 Pro on **ARM64** (Rust host `aarch64-pc-windows-msvc`),
-domain-joined, **200 % display scaling**, the account is not an
+domain-joined, **200 % display scaling** (but on 2026-12-09 the session
+found one screen of 3559x1989 at 100 %: a pixel was a pixel, and
+nothing new in 0.6.3 has been seen at 200 %), the account is not an
 administrator. Installed 2026-11-17 via winget: Git 2.56, rustup with
 stable 1.100, Visual Studio 2022 Build Tools 17.14 with the C++ workload,
 .NET SDK 10.0.404 (11.0.100 is there too since 2026-11-20 and is the one
@@ -636,12 +727,11 @@ own vault, vault key, log (`build\e2e\toolbox.log`) and settings with the
 owner check off; `make-fixture.ps1` resets them.
 
 Launch arguments since 0.3.0: `--connect`, `--files` and
-`--local-terminal` may repeat (the first session takes the empty
-workspace, every further one a tab of its own);
-`--local-terminal-profile <name>`; `--demo-merge` (after 3 s every other
-tab's sessions move into the first workspace); `--demo-select-tab <n>`
-(shows that tab after 3 s and the last one again after 6 s);
-`--demo-find <text>` (after 4 s, searches the focused SSH terminal and
+`--local-terminal` may repeat (since 0.6.3 each is a tab of the first
+window's pane, in the order given);
+`--local-terminal-profile <name>`;
+`--demo-find <text>` (after 4 s, searches the SSH terminal showing in
+the focused pane and
 logs `terminal: find … match i of n`); `--demo-provider-rename <id>
 <name>` and `--demo-folder-rename <path> <new path>` (after 3 s, log
 `provider-rename:` / `folder-rename:` with where things went or why it
@@ -650,14 +740,17 @@ the updater's, which only a run against a fixture honours:
 `--updater-feed <folder|github>`, `--updater-key <public key>`,
 `--updater-pretend-build <n>`, `--demo-update` (look 2 s after launch,
 quietly, as the daily look does), `--demo-update-install` (take the
-update without the dialog). `--demo-move` only does something for a pane
-that shares its workspace.
+update without the dialog). `--demo-merge`, `--demo-move` and the old
+meaning of `--demo-select-tab` went with workspace tabs in 0.6.3.
 
 How things are checked: assertions go through the log (`ssh: connected`,
-`layout: …`, `vault: …`, `prompt answered: …`, and since 0.3.0 `tabs: a
-(1) | *b (2)`, one line per burst of changes to the tab row with the tab
-in front starred and its number of sessions, `local terminal: …`,
-`sidebar: folder a -> b; n open folders followed`, `updates: …`) and the
+`layout: …`, `vault: …`, `prompt answered: …`, `local terminal: …`,
+`sidebar: folder a -> b; n open folders followed`, `updates: …`, and
+since 0.6.3 the line about panes and tabs, `tabs: H[0.50 >(echo,
+*rdp-local) | 0.50 (*Files)]; window 2 (session only): >(*term)`: one
+line per burst of changes, every window's layout with each pane's tabs
+in brackets, the tab showing starred and the pane in focus pointed at;
+`WorkspaceLineTests` pin it) and the
 automation tree
 (`ui.ps1 find -Id RdpStatus`); screenshots are for looks. Automation ids:
 `SidebarTree` items are `conn:<id>`, `cred:<id>`, `folder:<path>`,
@@ -684,8 +777,8 @@ More ids since 0.3.0: menu items `NewLocalTerminal`,
 `RdpPane`, `LocalTerminalPane` (one element each, see the gotcha) with
 `RdpStatus` / `LocalTerminalStatus` while they show text; the update
 offer `UpdateOffer` with `UpdateSummary`, `UpdateNotes`, `UpdateInstall`,
-`UpdateLater`. Workspace tabs are not in the automation tree (a `Border`
-has no peer): read the `tabs:` log line.
+`UpdateLater`. (Up to 0.5.0 workspace tabs were not in the automation
+tree. A session's tab is: see "Tabs, panes and drops" below.)
 
 Since 0.4.0: `--demo-secrets <connection|credential|provider>` (a run on
 a fixture only: stores connection `stored-local` with password
@@ -705,63 +798,141 @@ item `RdpClipboardLog` (it opens a File Explorer window: close it
 again). **Do not press an eye with the owner check on unless that is the
 check**: see "Dev machine" for the dialog nothing can dismiss.
 
-Since 0.5.0: `--demo-reconnect <secs>`, `--demo-files-open <name>`,
-`--demo-detach-tab <n>` and `--demo-rejoin-tabs <n>` (the Mac's aids of
-those names; `n` counts workspaces from 1 in the order they were made,
-detach fires 3 s after launch and rejoin 6 s after it).
+Since 0.5.0: `--demo-reconnect <secs>` and `--demo-files-open <name>`
+(the Mac's aids of those names).
+
+**Tabs, panes and drops are checked like this (0.6.3).** The aids that
+name a tab count the tabs of the first window from 1, pane after pane
+in the order of the layout, as they are at that moment; panes are
+counted the same way, and windows in the order they were opened. An aid
+that is to come after others has a later second: `--demo-split` at 2 s,
+`--demo-drop` from 3 s (each further one 1.5 s later), `--demo-drag-out`,
+`--demo-select-tab` and `--demo-detach-tab` at 3 s, `--demo-move-tab` at
+4 s, `--demo-terminal-from` and `--demo-toggle-sidebar` at 5 s,
+`--demo-next-tab`, `--demo-close-tab`, `--demo-close` and
+`--demo-rejoin-tabs` at 6 s, `--demo-window-size` at 7 s.
+
+- `--demo-drop <tab number or connection id> <pane>
+  <left|right|top|bottom|center|strip>` lets a tab or a sidebar
+  connection go at a point of the screen that lies on that part of the
+  pane, and from there on runs what a real drag ends in
+  (`PaneContainer.DropAt`: which pane and which part of it the point is
+  on, whether the drop is taken, where the tab goes). It does not start
+  a drag, and it does not ask which window is on top, so it works with
+  the test window behind another. One `drop:` line each: `drop: tab 3
+  (…) on pane 1 (right): taken; now H[0.50 (…, *…) | 0.50 >(*…)]; panes
+  478x686, 477x686`, or `refused, it stays where it is`.
+- What to play, each seen on 2026-12-09: a tab on an edge (a new pane
+  there), on another pane's middle (it moves; the emptied pane goes), on
+  a strip (its place among the tabs); a pane's only tab on its own edge
+  and middle (refused); `--demo-split` and a tab onto the empty pane (it
+  goes in wherever on it the drop lands); connections on an edge, a
+  middle and a strip; **rows built by dropping on the last pane's edge**
+  (`--demo-drop 2 1 right --demo-drop 2 2 right` from three tabs: thirds,
+  `317x686, 317x686, 316x686`), which is the sequence that caught the
+  Mac's uneven panes; `--demo-window-size 1500 700` afterwards
+  (`window-size: …; panes 390x566, 390x566, 390x566`).
+- A real drag: `ui.ps1 drag` from a tab's middle (`ui.ps1 find -Within
+  TabStrip -Name '<tab>'` gives its place on the screen; `drag` counts
+  from the first workspace window's corner) to the target. The log has
+  `drag: tab picked up`, then `layout: “…” dropped (right); now …`, or
+  `window: “…” is a window of its own` when the target is outside every
+  window, or `let go where nothing takes it; it stays where it is`. A
+  picture in mid-drag needs the screen itself (`capture.ps1 -Screen`,
+  which shows whatever lies beside the window too: delete it
+  afterwards): the half of the pane a drop would take is lit, and the
+  tab's name hangs by the pointer.
+- A tab through automation: `ui.ps1 tree -Within TabStrip` lists the
+  first strip's tabs (`TabItem '<name>' id='SessionTab' … status='showing,
+  running'`; the status is `running`, `over` or `waiting`, with
+  `showing,` before it for the tab that shows); `invoke -Within TabStrip
+  -Name '<name>'` shows it (without `-Within` the sidebar's row of the
+  same name is found first); `TabClose` is the × of the tab showing,
+  `TabsAll` the button that lists every tab while they do not fit. A
+  session behind another tab is not in the tree at all.
+- Keys, as real presses with `ui.ps1 keys`: `'^{TAB}'` and `'^+{TAB}'`
+  (the tabs of the pane in focus, round the end), `'^+m'` (Move Tab to
+  New Pane on the Right), `'^+{]}'` and `'^+{[}'` (panes), `'%+w'` (Close
+  Pane, which asks `Close pane?`), `'^+w'` (Close Tab). Each shows in the
+  next `tabs:` line.
+- Search: `--demo-search ftp --demo-search-open` logs `search: typed:
+  toolbar="ftp" sidebar="ftp" rows=5 selected=[] keyboard=False`, then
+  `Return in the field: … selected=[Files over FTP (plain)]
+  keyboard=True`, then `Return in the list:` and the session as a tab.
+  Search for a connection that asks nothing: `ftps` asks about its
+  certificate.
+- Another workspace: `--demo-new-workspace --demo-move-tab 1` (`window: a
+  new workspace (2 of them now)`, `move-tab: … to window 2: moved`).
+  Closing one of two: post `WM_CLOSE` (0x0010) to its handle;
+  `PromptTitle` reads `Close “…”?`, and `Quit Toolbox?` for the last
+  window there is. A test copy is closed with `ui.ps1 expand -Name File`,
+  `invoke -Id FileExit`, `invoke -Id PromptOk`.
 
 **Reconnecting is checked like this.** `servers.ps1 start -RdpArgs
 '--end-after 14'` gives a host that ends every session fourteen seconds
 after it started, as a host does over its idle limit (`--sign-out-after`
 does it as a sign-out), and never asks for the clipboard. Launch with
 `--connect echo --connect rdp-local --files ftp-local --demo-files-open
-docs --demo-reconnect 36` (and `--demo-merge` to see the three side by
-side in one picture), answer the certificate warning, `servers.ps1 stop
+docs --demo-reconnect 36` (three tabs of one pane, the file browser
+showing, so the other two end behind another tab), answer the
+certificate warning, `servers.ps1 stop
 -Only ssh` a few seconds in and `start -Only ssh` before the 36th second,
 and answer the certificate warning again after it (a reconnect is a new
 connection). The log then reads: `ssh: …: The connection to the host
 was lost.`, `rdp: disconnected, reason 2308, extended 3 (…): Your Remote
 Desktop Services session ended because the remote computer didn't
-receive any input from you.`, one `reconnect:` line per pane (`over; a
-right-click in it: the pane's menu [Reconnect, |, …, Close Pane]` for
-the two that ended, `running; a right-click in it: left to the session`
-for the file browser, each with the strip's menu), `reconnect: …:
+receive any input from you.`, one `reconnect:` line per tab (`over,
+behind another tab; a right-click in it: the tab's menu [Reconnect, |,
+Rename Tab…, |, …, Close Tab]` for the two that ended, `running,
+showing; a right-click in it: left to the session` for the file
+browser, each with the tab's menu), `reconnect: …:
 connecting again (it was over)`, `ssh: connected`, `files: back in
-/docs`, `rdp: connected`. With `--sign-out-after 8` the line is `reason
+/docs`, `rdp: connected`. A picture before the 36th second shows the two
+tabs with orange dots. With `--sign-out-after 8` the line is `reason
 2308, extended 12` and the `tabs:` line loses the tab. A picture shows
 the terminal with its old text, "[Disconnected. Right-click to
 reconnect.]", "[Reconnecting]" and the new prompt **below** it (see the
-invariant on the tidy-up), and the desktop pane with the control's
+invariant on the tidy-up), and the remote desktop with the control's
 sentence and the hint. `--demo-reconnect` makes no right-click and
-shows no menu: for that, `ui.ps1 click -Name 'Toolbox terminal' -Right`
-(or `-Id RdpPane -Right`) on a pane that is over, then `ui.ps1 find -Id
-PaneMenuReconnect`, `invoke` it or `keys '{ESC}'`.
+shows no menu: for that, show the tab (`ui.ps1 invoke -Within TabStrip
+-Name '…'`), `ui.ps1 click -Name 'Toolbox terminal' -Right`
+(or `-Id RdpPane -Right`) on a session that is over, then `ui.ps1 find
+-Id TabMenuReconnect`, `invoke` it or `keys '{ESC}'`.
 
-**Windows of their own are checked like this.** `--demo-detach-tab 2`,
-then `ui.ps1 windows` lists `id='MainWindow'` and `id='WorkspaceWindow'`
-and `capture.ps1` photographs both; the log has `window: “…” is a
-window of its own (1 session)` and the `tabs:` line ends `; windows: …
-(1)`. For a remote desktop there is no `rdp: desktop resized` line: the
-window is made the size the sessions had. Back: `ui.ps1 expand -Name
-Workspace`, `invoke -Id WorkspaceWindowsBack` (`window: “…” is a tab
-again`), or `--demo-rejoin-tabs`. A tab is dragged out for real with
-`ui.ps1 drag` from the tab's label (`find -Within TabRow -Name '<tab
-name>'`, less the main window's origin) to a point some hundreds of
-pixels below: the window ends up with its title bar under the place the
+**Windows of their session only are checked like this.**
+`--demo-detach-tab 1` (Move Tab to New Window), then `ui.ps1 windows`
+lists `id='MainWindow'` and `id='WorkspaceWindow'` and `capture.ps1`
+photographs both; the log has `window: “…” is a window of its own`,
+`detach-tab: … window=session only menu=False toolbar=False
+sidebar=False`, and the `tabs:` line ends `; window 2 (session only):
+>(*…)`. For a remote desktop there is no `rdp: desktop resized` line:
+the window is made the size its pane had. `--demo-terminal-from 2` opens
+a terminal with that window in front (it becomes a tab of the whole
+workspace), `--demo-toggle-sidebar 2` asks for its sidebar (`window: “…”
+is a whole workspace`), `--demo-rejoin-tabs 2` sends it back (`window:
+“…” is a tab again`, `a window of its session only closed with it`).
+Dragging a second tab onto such a window makes it whole too. A tab is
+dragged out for real with `ui.ps1 drag` to a point outside every window
+of the app: the window ends up with its title bar under the place the
 mouse was let go (90 device-independent pixels in, 14 down). `ui.ps1
 click` brings the window its target is in to the front first, which
-matters as soon as there are two (a workspace's window comes up over
-the app's); `clickat` and `drag` count from the app's own window.
-Closing one: post `WM_CLOSE` (0x0010) to its handle, then `PromptTitle`
-reads `Close “…”?`.
+matters as soon as there are two; `clickat` and `drag` count from the
+first workspace window.
 
-More ids since 0.5.0: the windows `MainWindow` and `WorkspaceWindow`;
-menu items `PaneReconnect`, `WorkspaceMoveToWindow`,
-`WorkspaceWindowsBack`, and in a tab's own menu `TabMoveToWindow`; the
-items of a pane's menu `PaneMenuReconnect`, `PaneMenuMoveToNew`,
-`PaneMenuBackToTabs`, `PaneMenuClose` (the menu is a window of its own
-while it is up); the tab row `TabRow`, whose children are the tabs'
-labels; `FilesReconnectHint` under a file browser's status text. The
+More ids since 0.6.3 (the ones of 0.5.0's workspace tabs and pane bars
+are gone): the windows `MainWindow` (a whole workspace) and
+`WorkspaceWindow` (its session only); menu items `NewWorkspace`,
+`FileCloseTab`, `FileClosePane`, `FileExit`, `ViewSearchConnections`,
+`PaneMoveTabRight`, `PaneMoveTabBelow`, `PaneReconnect`, the Window menu
+`WindowMenu` with `WindowNextTab`, `WindowPreviousTab`,
+`WindowRenameTab`, `WindowMoveTabToWindow`, `WindowWindowsBack`; the
+items of a tab's menu `TabMenuReconnect`, `TabMenuRename`,
+`TabMenuMoveRight`, `TabMenuMoveBelow`, `TabMenuMoveToWindow`,
+`TabMenuBackToTabs`, `TabMenuShowSidebar`, `TabMenuClose` (the menu is a
+window of its own while it is up); a strip `TabStrip` with its tabs
+`SessionTab`, `TabClose` and `TabsAll`; the toolbar's `ToolCloseTab`
+and `ToolbarSearch`; an empty pane's words `PaneEmpty`;
+`FilesReconnectHint` under a file browser's status text. The
 terminal's page has no id: `-Name 'Toolbox terminal'`.
 
 The clipboard's log (`build\e2e\remote-desktop-clipboard.log` for the
@@ -914,13 +1085,123 @@ resize requests, `graphics=` the pipeline's capability set).
 
 Carried over from the Mac:
 - The echo test server must skip SFTP channels or it echoes SFTP INIT bytes.
-- Session end: `SshListener.on_closed(clean)`; a pane auto-closes 0.7 s
-  after a clean end only. **Clean means the end was meant** (the Mac's
-  rule, here since 0.5.0): closed here, a shell that ended (the host
-  closed the channel, or reported the shell's exit status or the end of
-  its output before hanging up, as some network gear does), a remote
-  desktop whose user signed out. Everything else keeps the pane with the
-  reason and "Right-click to reconnect.": a failure, an SSH connection
+- **A workspace is a window: one sidebar, one toolbar, and beside the
+  sidebar a layout of panes, each pane with a strip of tabs of its own,
+  every session a tab, and nothing but the tab above a session** (the
+  Mac's 0.6.3; here since 0.6.3 too). How it came to this is in the
+  Mac's notes, because each step undid part of the one before: a
+  workspace per session (2026-11-24), all sessions as tabs of one
+  workspace (2026-12-09, morning), then tabs on every pane and no bar
+  (the same day, with it in the owner's hands). A new session is a tab
+  of the pane in focus. Do not bring back a bar of any kind between a
+  tab and its session, do not split by yourself when a session opens,
+  and do not open a workspace the user did not ask for.
+- A tab is a `SessionTab` (a session and the user's name for it) and
+  lives in a `PaneView`, which has the strip (`SessionTabBar`), the tabs
+  in order with the one showing (`PaneTabs`), and the sessions.
+  `PaneContainer` owns the tree of panes and is where a dropped tab gets
+  to its place: `DropTab(id, pane, drop)` is all that dragging a tab
+  ends in, and what the menu's ways of moving a tab call too (Move Tab
+  to New Pane, Move to Workspace, Move Window Back to Tabs).
+  `PaneDropRule.CanDrop` is the rule: a strip always takes a tab; the
+  middle of a pane takes a tab of another pane; an edge takes any tab
+  but the pane's only one, beside which nothing would be left. A tab's
+  wiring to its pane (`PaneView.Add`) is undone when it leaves
+  (`Release`): the session's events are C# events, so the pane keeps the
+  handlers it added (`Wiring`) to take exactly those away again. A
+  session that moved must not call back into the pane it left.
+- **The sessions of all tabs of a pane are in the pane at once, one over
+  the other, and all but one are `Hidden`, not `Collapsed`.** A hidden
+  session is still laid out at its pane's size, so a remote desktop
+  behind another tab is asked for its new size when the pane changes
+  (seen: `rdp: desktop resized` for a desktop that was not showing), and
+  a session that connects behind another tab connects at the right
+  size. Its native window (the terminal's WebView2, the Remote Desktop
+  control, an embedded Windows Terminal) is hidden with it by WPF. A
+  session that is hidden is not in the accessibility tree. What follows
+  from sessions sharing a place:
+  - Showing a tab gives the keyboard to its session when the tab was
+    asked for, and also when the keyboard was in the session that stops
+    showing (`PaneView.Select`): it would stay behind in a session
+    nobody sees. Giving a session the keyboard after a tab change waits
+    for the dispatcher's `Input` priority (`FocusSoon`): a native window
+    can only take it once it is shown.
+  - Whether a session has the keyboard is `IPaneContent.HasKeyboard`:
+    WPF's `IsKeyboardFocusWithin` by default, and the pane's own word
+    for a local terminal, whose window is another program's.
+  - A session that goes away by itself must not move the keyboard when
+    the user is typing elsewhere in the window (the sidebar's filter,
+    the toolbar's search): `Release` moves it only if it was in what
+    went away, or is nowhere because that is gone and this is the pane
+    in focus; `PaneContainer.KeyboardIsOurs` is the same test for a
+    pane that goes. Seen: two shells logged out while "web" was typed
+    into the filter, and the filter held "web".
+  - The layout never re-parents a pane (panes are direct children
+    placed from the tree), so nothing loses the keyboard when a pane
+    elsewhere goes away. The Mac had to mend that; here it never broke.
+- **How panes get their sizes** is arithmetic here: `PaneLayout.Compute`
+  gives every pane its rectangle from the tree's fractions, and a
+  session's view has no say (the Mac's first 0.6.3 build came out with
+  uneven panes because its split views let content pull). What was
+  brought over is the rule for the fractions: panes that share the room
+  evenly go on doing so when one is added (`PaneTree.Inserting`: three
+  across are thirds); where a divider was dragged, the new pane takes
+  half of the one it was put beside.
+- A pane whose last tab is closed or dragged away is told through
+  `PaneView.Emptied` and is taken out on the next turn of the dispatcher
+  (not from inside the drop that emptied it, and only if it is still
+  empty by then), unless it is the only pane, which stays, empty, as
+  the place the next session goes. An empty pane the user split off
+  stays until it is used or closed: it never had a tab to lose.
+  Everything that takes a pane out goes through `PaneContainer.Remove`
+  (which keeps the focus rule below). An empty pane shows no strip, says
+  what can be dropped on it, and takes a drop anywhere on it for itself
+  (`PaneDropRule.ZoneIn`; the Mac splits it at its edges).
+- **The strip** (`SessionTabBar`) is the only handle a session has. It
+  shows what its pane hands it and keeps the elements of tabs that stay,
+  moving them only when the order changed: a tab is shown by the press
+  of the mouse that may go on to drag it, and the element under the
+  mouse has the mouse. A tab's title is the user's name for it
+  (`SessionTab.CustomName`, set by Rename Tab, cleared by an empty
+  name), else its session's `TabTitle`; `IPaneContent.TabTitle` defaults
+  to `Title`, and the SSH session keeps to the connection's name because
+  remote shells change the title with every prompt (that longer title is
+  shown nowhere since the bar went). The window's title is that of the
+  tab showing in the pane in focus. The dot is `SessionTab.Status`:
+  green while the session runs, orange when it is over and can be
+  reconnected, grey in between; a session has to raise `StateChanged`
+  when either changes (all four kinds do, checked in a picture: two
+  orange dots behind the tab showing). The strip of the pane in focus
+  underlines the tab showing there: that pane is where the next session
+  opens and what Ctrl+Tab and Ctrl+Shift+W are about. Tabs are all one
+  width (`TabStripLayout`: 220 at most, 120 at least); past that the
+  strip scrolls and a button lists every tab. To accessibility a tab is
+  a `TabItem` that can be invoked and selected (`TabPeer`).
+- **Dragging a tab** is `DragController` with the mouse captured on the
+  tab's element, as every drag here is (airspace: see below). The
+  destinations are every pane of every window (`PaneContainer` as
+  `IDragTarget`): on a strip, a place among its tabs, shown by a line
+  between two tabs; on the pane, an edge within a quarter of its size,
+  else the middle, shown by the highlight window over the half a drop
+  would take. Nothing is shown where a drop would be refused. A tab can
+  go from one window to another: it is found by its id among all
+  windows (`PaneContainer.TabFinder`), and the window on top at the
+  mouse decides whose pane it is (`IsOnTopAt`). Sidebar connections are
+  dropped on the same places. A tab let go where nothing took it becomes
+  a window of its own only outside every window of the app
+  (`DragPayload.LetGo`, `PaneContainer.TabLetGo`, `TabDrag.
+  IsOutsideEvery`); inside one, a refused drop means nothing. What
+  follows the mouse is the tab's name on a plate (`DragGhost`), a
+  click-through window like the highlight; both forget themselves when
+  the window that owned them closes.
+- Session end: `SshListener.on_closed(clean)`; a session's tab closes by
+  itself 0.7 s after a clean end only. **Clean means the end was meant**
+  (the Mac's rule, here since 0.5.0): closed here, a shell that ended
+  (the host closed the channel, or reported the shell's exit status or
+  the end of its output before hanging up, as some network gear does), a
+  remote desktop whose user signed out. Everything else keeps the tab,
+  with the reason in the session
+  and "Right-click to reconnect.": a failure, an SSH connection
   that went away under a running shell (`on_error` with "The connection
   to the host was lost.", then `on_closed(false)`), and a remote desktop
   its host ended for a reason of its own. Up to 0.4.1 the last two
@@ -936,35 +1217,39 @@ Carried over from the Mac:
   session (see "End-to-end checks"). What the pane shows for the host's
   doing is the control's own sentence for the numbers
   (`GetErrorDescription`), never text from the host.
-- **Reconnecting** (`MainWindow.Reconnect`) keeps the pane and its view
-  and starts the session again in it: `PrepareToReconnect(saved)` on the
-  pane drops the old session (its bridge detached or its control's
+- **Reconnecting** (`MainWindow.Reconnect(tab)`) keeps the tab and the
+  session's view, shows the tab, and starts the session again in it:
+  `PrepareToReconnect(saved)` on the
+  session drops the old one (its bridge detached or its control's
   events cut off first, so nothing of it arrives late), then the same
-  `Connect(pane)` that opened it finds the credentials again and calls
+  `Connect(session)` that opened it finds the credentials again and calls
   `Start`. `Open` and `Reconnect` share those `Connect` functions; do
   not give reconnect a credential path of its own, and do not keep
-  credentials in a pane for it (a terminal lets go of its `auth` when
-  its session ends, and a remote desktop's control, which holds the
-  password, is retired then). The connection is the saved one of that
-  moment (`Reconnecting.Saved`), so an edit applies; deleted or made
-  another kind, the session keeps to what it was opened with.
+  credentials in a session's view for it (a terminal lets go of its
+  `auth` when its session ends, and a remote desktop's control, which
+  holds the password, is retired then). The connection is the saved one
+  of that moment (`Reconnecting.Saved`), so an edit applies; deleted or
+  made another kind, the session keeps to what it was opened with.
   `IPaneContent.CanReconnect` is false while a session is on its way
-  up, which is what keeps two credential lookups for one pane from
+  up, which is what keeps two credential lookups for one session from
   running at once, and true for a running session too (a locked host; a
   file session that died without a word: the file browser has no
   "closed" callback and learns of it at the next folder).
   `AwaitsReconnect` (it can be, and is not live) is what makes a
-  right-click anywhere in the pane the pane's.
-- **The right-click of a pane whose session is over** is taken in two
+  right-click anywhere in the session its tab's, and the dot orange.
+- **The right-click in a session that is over** is taken in two
   places, because of the airspace: `PaneView` handles
-  `PreviewMouseRightButtonUp` (before anything inside the pane, the file
-  browser's own menu included) for what WPF sees, and the terminal's
+  `PreviewMouseRightButtonUp` on the part of the pane below the strip
+  (before anything inside the session, the file browser's own menu
+  included) for what WPF sees, and the terminal's
   page, which WPF does not see, posts `{t:'menu'}` from a `contextmenu`
   listener in the capture phase while the app has told it the session
   is over (`{t:'over'}`); `IPaneContent.MenuRequested` carries that to
   the pane. It has to come before xterm.js sees the click: a program
-  that was cut off may have left mouse reports on. What the menu holds
-  is `PaneMenuPlan`, apart from the menu itself, so that
+  that was cut off may have left mouse reports on. Only in the session
+  that is showing, not on the strip: a right-click on a tab is that
+  tab's, showing or not. What the menu holds
+  is `TabMenuPlan`, apart from the menu itself, so that
   `--demo-reconnect` and the tests can say it without one on screen.
 - **The terminal's tidy-up before a new shell** (`TerminalPane.Tidy`)
   is the Mac's sequence with one difference that cost a wrong picture:
@@ -984,46 +1269,61 @@ Carried over from the Mac:
   the credential lookup in between; a new one is the first connect
   again. The same retiring happens when a session ends and its pane
   stays, so that the password inside the control goes then.
-- **A workspace as a window of its own** (`WorkspaceWindow`,
-  `MainWindow.Windows.cs`). `MoveToOwnWindow` takes the workspace's
-  `PaneContainer` out of `WorkspaceHost` and makes it the content of a
-  plain `Window`; `MoveBackToTabs` does the reverse. The sessions are
-  not touched: an `HwndHost` (the terminal's WebView2, the remote
-  desktop's `WindowsFormsHost`, the embedded Windows Terminal) follows
-  its element to the other window by itself. Seen to keep running
-  through the move and back: SSH (typed into in both places), a remote
-  desktop, a file browser, a local terminal. What had to be right:
-  - Two lists: `workspaces` is the tab row, in order, as before, and
-    `windows` the ones that are windows of their own; `AllWorkspaces`
-    for whatever counts sessions (the quit question, the update's, a
-    pane's "Move to Workspace"). The app's window always shows a
-    workspace: taking out the only tab adds a fresh one, and putting a
-    window back removes a lone empty tab without a name.
-  - `Loaded` and `Unloaded` do not fire for such a move (removed from
-    one loaded tree and added to another in the same turn, the two
-    pending events cancel out). Nothing may count on them: the drop
-    highlight looks at its owner each time it is shown, and
-    `PaneContainer` registers with them idempotently.
-  - A workspace's window comes up over the app's, so a place on the
-    screen can belong to two panes. `PaneContainer.Hit` and its click
-    watcher go by the window on top there (`WindowFromPoint`, its root,
-    and that root's owner, which lets the drop highlight through).
-  - The window is made the size of its sessions with `SizeToContent`
-    and set free when it has been drawn, so a remote desktop is not
-    asked for another size by the move.
-  - A tab dragged out: the tab captures the mouse on a press, reports
-    the drag, and once the pointer is `TabTearOff.IsOut` of the row the
-    window is created under it and `DragMove()` hands the rest of the
-    drag to Windows (the button is still down), which is why it follows
-    the mouse like a window dragged by its title bar.
-  - Shortcuts live in two places: `BindShortcuts` for what only the
-    app's window has (new workspace, new connection, sync, sidebar, tab
-    switching) and `BindSessionShortcuts` for everything about a session
-    or its pane, bound for the app's window and for every workspace
-    window. A new shortcut for a session goes in the second.
-  - `PlaceForNewSession` is still the one place a new session goes, and
-    it is always among the app's tabs (`ComeForward` brings that window
-    up when a workspace window had the keyboard).
+- **The app's windows as a set** (`MainWindow.Windows.cs`; the Mac's
+  `AppDelegate` and `standsAlone`, here since 0.6.3). Every window is a
+  `MainWindow`, a workspace window: whole (menu, sidebar, toolbar,
+  panes), or showing its session only (`StandsAlone`: the title bar, the
+  tab, the session) when it was made from a tab taken out. 0.5.0's
+  `WorkspaceWindow`, which moved a whole pane layout into a bare window,
+  is gone; so is every notion of "the app's window". What has to stay
+  true:
+  - `all` is the windows in the order they were opened (the testing
+    aids count them this way), `activation` the same with the one in
+    front last at the end; `FrontWhole` is where a session goes that was
+    asked for from a window of its session only, and where Move Window
+    Back to Tabs sends one.
+  - **A tab becomes a window by `Detach`**: the tab is released from its
+    pane with its session running and a new `MainWindow` is built
+    around it, sized so the session keeps the size its pane had
+    (`SizeToSessions`: `SizeToContent` until the window has been drawn,
+    then set free) and placed under the mouse when it was dragged out.
+    The session's view moves to the other window; an `HwndHost` (the
+    terminal's WebView2, the remote desktop's `WindowsFormsHost`, the
+    embedded Windows Terminal) follows its element there by itself. Seen
+    to keep running through the move out and the drag back: SSH (typed
+    into afterwards), and a local terminal moved between panes and out
+    to a window.
+  - **A window of its session only is whole again** (`MakeWhole`) once a
+    second session joins it (`Refresh` sees more than one tab), when its
+    sidebar is asked for (Ctrl+Shift+B, or Show Sidebar in its tab's
+    menu, which is there because such a window has no menu bar), and
+    when its session is gone and it is the last window there is.
+    Otherwise it closes with its last session (`WorkspaceEmptied`,
+    `WorkspaceRules.ClosesWhenEmptied`).
+  - The sidebar of a window of its session only is not attached to the
+    model until it is first shown (`SidebarView.Attach`), and every
+    window's is detached when the window closes (`Detach`): a sidebar
+    listens to the model, which outlives windows.
+  - **The app ends when its last window closes**, by
+    `Application.Shutdown()` from `Unregister` (`ShutdownMode` is
+    `OnExplicitShutdown`: the drop highlight and the plate that follows
+    a drag are windows too, and must not keep the app alive or end it).
+    A window's close button closes that window and asks about its
+    sessions; the last one asks "Quit Toolbox?". File ▸ Exit
+    (`MainWindow.Quit`) and an update that restarts the app
+    (`ConfirmRestartForUpdate`, `CloseAllForUpdate`) ask once for every
+    window and then close them all with `quitting` set, a whole
+    workspace last, because the place of the window closed last is the
+    one remembered. `Updates` and `Prompts` know no window of their own
+    any more: they ask `MainWindow` for the set.
+  - A click or a drop belongs to the window on top at that point
+    (`PaneContainer.IsOnTopAt`: `WindowFromPoint`, its root, and that
+    root's owner, which lets the drop highlight through). A layout
+    registers as a drag target and for clicks when it is loaded and lets
+    go when its window closes (`Dispose`).
+  - Shortcuts are bound for every window alike (`BindShortcuts`): a
+    window of its session only has no menu to find them in. A new
+    shortcut goes there, and into the menu.
 - `AuthKind` variants: `Password`, `KeyFile`, `Agent`, `Credential`,
   `StoredPassword` (secret in the vault under the connection id),
   `FolderCredential` (nearest folder's assignment). Credential-based
@@ -1046,27 +1346,37 @@ Carried over from the Mac:
 - RDP desktop sizes go through `rdp_desktop_size` in the core (edges
   200…8192, height even, width a multiple of 4).
 - **Where a session goes is decided in one place**,
-  `MainWindow.PlaceForNewSession()`: an empty pane of the workspace in
-  front (the focused one first), otherwise a new workspace tab at the end
-  of the row. `Open`, `OpenFiles` and `OpenLocalTerminal` go through it
-  when no pane is named; a drop on a pane names its own, and a pane moved
-  from another workspace uses `PaneContainer.PaneForAdoptedSession`
-  (which still splits). The owner asked for this on the Mac (2026-11-24):
-  sessions open in tabs, arranging them is the user's business. Do not
-  bring back automatic splits.
-- A tab's title is the user's name for it (`Workspace.CustomName`, set by
-  Rename, cleared by an empty name), else its sessions' `TabTitle`s
-  ("a", "a, b", "a, b + 3"), else "Workspace N". `IPaneContent.TabTitle`
-  defaults to `Title`; the SSH pane keeps to the connection's name
-  because remote shells change the title with every prompt.
-- A workspace whose last pane is closed or lifted is told through
-  `PaneContainer.Emptied` and closes its tab on the next turn of the
-  dispatcher, unless it is the only tab. Empty panes the user split off
-  keep a tab alive (`Emptied` is not raised while other panes remain).
-- What closing a pane would interrupt is `IPaneContent.CloseWarning`
-  (null: close without asking). The quit and close-workspace questions
-  count `SessionsToWarnAbout`, not live sessions: an idle local shell is
-  live and loses nothing.
+  `MainWindow.PlaceForNewSession()`: a new tab at the end of the strip
+  of the pane that has the focus, in the workspace it was asked for in.
+  Never a new pane, never another workspace. `Open`, `OpenFiles` and
+  `OpenLocalTerminal` all go through it when no pane is named; a drop
+  names its pane. A window of its session only is not where sessions
+  collect, unless the user made an empty pane in it
+  (`WorkspaceRules.SendsNewSessionsElsewhere`): the next one goes where
+  it would from the whole workspace in front, or into a new workspace
+  when there is none. The owner asked for this on the Mac (2026-12-09:
+  "all sessions … should open in the same workspace and the user will
+  choose to open a new one if desired"; before that, 2026-11-24, a tab
+  per session where a tab was a workspace). Do not bring back automatic
+  splits.
+- What closing a tab would interrupt is `IPaneContent.CloseWarning`
+  (null: close without asking). The questions before a pane, a window or
+  the app closes count `SessionsToWarnAbout`, not live sessions: an idle
+  local shell is live and loses nothing.
+- **One filter, two fields.** The search field at the right end of the
+  toolbar is the sidebar's filter a second time (the owner asked for it
+  on the Mac, 2026-12-09, with a picture of Royal TSX's). The sidebar
+  holds the filter; the toolbar's field calls `SidebarView.SetFilter`,
+  and `FilterChanged` carries what is typed in the sidebar's own field
+  the other way. Typing in the toolbar's field opens a sidebar that is
+  hidden. Return or the down arrow in either field is
+  `TakeKeyboardInList()`: with a filter set, the first connection found
+  is selected (`FirstToSelect`) and the list has the keyboard, so a
+  second Return opens it; a first Return never connects by itself. The
+  tree builds only the rows on screen, so the selected row takes the
+  keyboard a moment later, once it is built (`RowOf`). A new workspace
+  starts with the filter and the sidebar's width of the one it was asked
+  for from; which folders are open is one setting for all windows.
 - **One folder, one provider**, and a provider's folder is its location
   plus its name (the store: `checked_provider`, `check_provider_folders`,
   `separate_provider_folders`; the Mac's notes have the full account).
@@ -1124,13 +1434,16 @@ Found on Windows:
   control are native windows: nothing of WPF draws over them and their
   mouse input never reaches WPF. Hence: panes are direct children of
   `PaneContainer`, positioned from the tree (a layout change never
-  re-parents a session); the drop highlight is its own click-through
-  window; drags use mouse capture, not OLE drag and drop; clicks in the
+  re-parents a pane; a session's view changes its parent only when its
+  tab moves to another pane or window, and its native window follows by
+  itself); the drop highlight and the plate that follows a dragged tab
+  are click-through windows of their own; drags use mouse capture, not OLE drag and drop; clicks in the
   RDP control are seen in `ComponentDispatcher.ThreadFilterMessage`, and
   the terminal page reports its own focus; the RDP host is only visible
   while a session is up, because status text cannot overlay it.
-- A drag source must capture the mouse on button-down. The pane header is
-  26 px high; without capture a quick drag leaves it before it counts.
+- A drag source must capture the mouse on button-down. A tab is 30 px
+  high (the pane bar it replaced was 26); without capture a quick drag
+  leaves it before it counts.
 - WebView2 raises accelerator keys (Ctrl/Alt combinations) to WPF before
   the page sees them, so window-level `KeyBinding`s work with a terminal
   focused. Plain Ctrl+letter must stay unbound.
@@ -1454,6 +1767,30 @@ file's passphrase prompt, private keys from the vault, Windows 10, the
 x64 build on x64 hardware (it has run under emulation here), and a
 coworker actually installing a release.
 
+New in 0.6.3 and not verified: **anything against a real host**, above
+all several remote desktops side by side, each asked for a new size
+when its pane changes size, and one behind another tab while that
+happens: what a real host makes of several such requests in a row is
+not known (the Mac's notes say the same of theirs). **A drag by a
+hand**: the drags were real mouse input, made by the harness (press, 24
+steps in 600 ms, release), and every one of them went where it was
+aimed. **A display scaled to 200 %**, which the dev PC usually has and
+did not have that day: where a drop lands, where the line between two
+tabs is drawn and where a window made from a tab comes up are worked
+out in device pixels, and none of it ran at another scale; neither did
+two screens of different scaling. **Windows' light mode** (every
+picture is of dark mode: the tabs, the underline and the pane in focus
+use the theme's own brushes, and the orange of a session that is over
+is a fixed colour). Also: a tab dragged between two whole workspaces
+(a tab was dragged out to a window and back, and moved to a second
+workspace by the menu's way); the wheel over a crowded strip; the
+middle mouse button on a tab; the tab's name on its plate past the
+edge of the screen; a second workspace opened from a window of its
+session only; many windows at once; an update installed with several
+windows open (the rehearsal has one); a screen reader on the tabs (the
+automation tree was read by the checks, which is not the same).
+Windows Hello, as ever.
+
 New in 0.5.0 and not verified: **anything against a real host.** Above
 all which numbers a Windows host makes the control report for which end
 of a session (a lock where the host disconnects on lock, its idle
@@ -1614,8 +1951,8 @@ From the Mac's 0.6.1, in Windows 0.5.0:
   numbers Microsoft's control gives (the Mac reads IronRDP's words).
 - A tab dragged out is a window of its sessions only: **built from
   nothing**, since tabs here could not be dragged out at all (see
-  Decisions for what differs: the ways back, no Toggle Sidebar, one
-  sidebar).
+  Decisions for what differed up to 0.5.0: the ways back, no Toggle
+  Sidebar, one sidebar; 0.6.3 took the Mac's shape for all of it).
 - The light status text in remote desktop panes: nothing to do, it has
   been light on black here since 0.1.0.
 - The darkened last picture of a desktop that is over: **not built**
@@ -1625,6 +1962,41 @@ From the Mac's 0.6.1, in Windows 0.5.0:
   `--demo-detach-tab`, `--demo-rejoin-tabs`. Not `--demo-terminal-from`,
   `--demo-toggle-sidebar`, `--demo-merge-windows` (the things they play
   do not exist here or are done with `ui.ps1`), nor `--demo-menus`.
+
+From the Mac's 0.6.2 and 0.6.3, in Windows 0.6.3 (the Mac's number):
+- Sessions as tabs, tabs on every pane, nothing but the tab above a
+  session: built, the Mac's rules (see the invariants). The Mac went
+  through one strip of tabs per workspace (0.6.2) to tabs on every pane
+  (0.6.3) in a day; only the second was built here.
+- A tab dragged to split, onto another pane's tabs or middle, and out of
+  every window: built. What shows a drop is the highlight window 0.1.0
+  already had and a line between two tabs; what follows the mouse is the
+  tab's name, not its picture.
+- Panes that share the room evenly stay even: the Mac's `PaneTree`
+  rule, the same code in C#. Its three fixes for pane sizes were not
+  needed (the layout here is arithmetic).
+- The search field: built, with the sidebar's filter as the one filter.
+- A second workspace (File ▸ New Workspace): built, as a second window
+  with a sidebar of its own, which Windows did not have (it had
+  workspaces as tabs of one window, with one sidebar).
+- A window of its session only keeps its tab, is dragged back, and
+  becomes whole with a second tab or Toggle Sidebar: built, replacing
+  0.5.0's own way of doing windows.
+- The keyboard staying with the session being typed into when a pane
+  goes: nothing to do (see the invariants).
+- **Different on purpose**: an empty pane takes a drop anywhere on it;
+  a window of its session only has Show Sidebar in its tab's menu;
+  Window ▸ Move Windows Back to Tabs is about all such windows (see
+  Decisions for each).
+- Testing aids: `--demo-drop`, `--demo-drag-out`, `--demo-select-tab`
+  (`-stay`), `--demo-next-tab`, `--demo-close-tab`, `--demo-close`,
+  `--demo-new-workspace`, `--demo-move-tab`, `--demo-search`
+  (`-open`), `--demo-split`, `--demo-detach-tab`,
+  `--demo-terminal-from`, `--demo-toggle-sidebar`, `--demo-rejoin-tabs`,
+  `--demo-window-size`. Not `--demo-control-tab`, `--demo-key`,
+  `--demo-filter-paste`, `--demo-menus`, nor `--snapshot` with its
+  report by pane and tab (the log's `tabs:` line and `capture.ps1` do
+  that here).
 
 The icon, in Windows 0.4.1: the Mac has had it since its first versions
 (a blue plate with a terminal window split in two). It is the Mac's
@@ -1650,9 +2022,7 @@ Missing, in suggested order:
    (SFTP)"); file rename/delete from the browser were not driven by a
    test; sidebar rows do not ellipsize long detail text; terminal output
    has no back-pressure for very fast producers; OSC 52 clipboard writes
-   are not supported (the Mac allows them); a pane's own close button
-   closes a live session without asking (the toolbar's and the menu's
-   ask).
+   are not supported (the Mac allows them).
 7. Third-party notices in the package (only xterm.js's license travels
    today; the crates, WebView2's loader and the .NET runtime ask for
    theirs too). The Mac has the same gap.
@@ -1660,12 +2030,13 @@ Missing, in suggested order:
    terminal has the keyboard (needs a keyboard hook, which the security
    review would have to look at first), and a way to tell a busy
    terminal by more than the shell's children.
-9. Around windows of their own (0.5.0), if the owner misses them: a
-   workspace window dragged back onto the tab row (today its way back
-   is a menu), tabs reordered by dragging (a drag along the row does
-   nothing), a pane's strip dragged out of the window to make one, the
-   places of such windows remembered, and Reconnect in a tab's own menu
-   (it is in the strip's; the Mac has not got it either).
+9. Around tabs and windows (0.6.3), if the owner misses them: the
+   places of windows remembered (today the next start opens where the
+   workspace closed last was, and nothing else is kept), the title a
+   remote shell gives itself shown somewhere now that the bar above a
+   session is gone (the Mac lists it too), a picture of the tab
+   following the mouse in place of its name, and the tabs and panes of
+   the last run back at the next start (session restore, under Ideas).
 
 ## Ideas not started
 
@@ -1676,11 +2047,135 @@ provider, binding the vault key to a Windows Hello credential, requiring
 NLA for RDP (see the security review of 2026-11-20; direct CredSSP may do
 it and needs a real host to try), reconnecting by itself after a
 connection is lost (today it waits for a right-click; the Mac has the
-same on its list).
+same on its list), and somewhere to show the title a remote shell gives
+itself (user, folder), which the bar above a session had and the tab
+does not (the Mac lists it too).
 
 ## Current state (update in every commit)
 
-As of 2026-12-04, on `main`. **Version 0.5.0**: the Mac's 0.6.1 brought
+As of 2026-12-09, on `main`. **Version 0.6.3**, the Mac's number: the
+Mac's 0.6.2 and 0.6.3 brought over (owner, quoted under Decisions).
+Every session is a tab, every pane has tabs of its own and nothing else
+above a session, a tab is dragged to split the window, the toolbar has a
+search field, and a second workspace is a second window. **Not released
+yet as this is written**: this commit is the change set, and the release
+is made from it (the record follows in the next commit). **Nothing in it
+has been tried against a real host or dragged by a hand.**
+
+**The 0.6.3 change set.** The core is untouched (45 Rust tests, as
+before).
+
+- **Tabs**: `Workspaces\SessionTabs.cs` (`SessionTab`, `PaneTabs`,
+  `TabStripLayout`, `PaneDrop`, `PaneDropRule`, `TabDrag`,
+  `WorkspaceRules`, `WorkspaceLine`, `TabMenuPlan`: everything that
+  needs no window), `SessionTabBar` (the strip), `PaneView` rewritten
+  (tabs and their sessions, hidden but one), `PaneContainer` (where a
+  dropped tab goes, a pane that empties, the keyboard's rule),
+  `PaneTree.Inserting` (even shares stay even), `IPaneContent.
+  HasKeyboard`.
+- **Dragging**: `DragController` takes a tab (`DragPayload.TabId`,
+  `LetGo`), shows its name by the mouse (`DragGhost`), and knows where
+  the app's windows are.
+- **Windows**: `MainWindow` is a workspace window, whole or of its
+  session only, and there can be several (`MainWindow.Windows.cs`); the
+  app ends with the last one. `Workspace.cs` and `WorkspaceWindow.cs`
+  are gone, with the row of workspace tabs and the bar above a session.
+  `App` shuts down explicitly; `Updates` and `Prompts` ask `MainWindow`
+  for the windows.
+- **Search**: a field in the toolbar; `SidebarView` got `SetFilter`,
+  `FilterChanged`, `TakeKeyboardInList`, and attaches to the model only
+  when it is shown and lets go when its window closes.
+- **Menus and keys**: File (New Workspace, Close Tab, Close Pane, Exit
+  that quits), View ▸ Search Connections, Pane (Move Tab to New Pane),
+  a Window menu in place of Workspace; the keys are in the README's
+  table and under Decisions.
+- **Tests**: 306 app tests (74 more than 0.5.0: `SessionTabsTests.cs`
+  and `TabMenuTests`; the ones about workspace tabs went). Written
+  before the code they test, against stubs, and seen to fail first (100
+  of them, each for a missing rule).
+- **Tools**: the launch aids listed under Parity; `ui.ps1` describes an
+  element before it invokes it (a menu item that quits the app left it
+  nothing to describe).
+- The README, the security review (an addendum), release notes for
+  0.6.3, `VERSION`, and these notes.
+
+Verified before the commit, on the ARM64 dev PC (one screen of
+3559x1989 at 100 % that day), with the dev build against the fixture and
+the local servers; how each is done is under "End-to-end checks":
+
+- 45 Rust tests, 306 app tests.
+- **Sessions as tabs**: two terminals and a file browser as three tabs
+  of one pane, each connected though only one showed; nine tabs (the
+  strip scrolls, the button lists them all, picking one shows it); a
+  tab shown through automation; the pictures.
+- **Drops without a mouse** (`--demo-drop`): a tab on the right and
+  bottom edge, on another pane's middle (the emptied pane goes), along
+  its own strip; a pane's only tab on its own edge and middle, refused;
+  Split and a tab into the empty pane; connections on an edge, a middle
+  and a strip; a row of three built from the last pane's edge (317, 317
+  and 316 wide, a remote desktop in the middle asked for each new
+  size) and, in another run, still thirds after the window was resized
+  (390 each).
+- **Drags with the real mouse** (the harness's: press, 24 steps,
+  release): a tab onto the right edge of the last pane (the emptied
+  pane went, the three shared the room again), onto another pane's
+  strip (the remote desktop behind it was resized with the pane), out of
+  the window (a window of that session: title bar, tab, session), and
+  from that window back onto a pane of the workspace (the window closed
+  with it; "moved twice" typed into the terminal afterwards came back);
+  a second tab dragged onto a window of one session (it became a whole
+  workspace); a connection dragged from the sidebar onto an edge and
+  onto a strip. A picture in mid-drag: the half lit, the name by the
+  pointer. A tab let go over its own pane's middle stayed where it was.
+- **Keys, pressed for real**: Ctrl+Tab and Ctrl+Shift+Tab round the
+  tabs, Ctrl+Shift+M, Ctrl+Shift+] and [, Alt+Shift+W (it asked),
+  Ctrl+Shift+W, Alt+Shift+F (from inside a terminal, then "ftp" typed,
+  Return, Return: the connection opened as a tab), Ctrl+Alt+R (the
+  rename question), Alt+Shift+N (a second workspace).
+- **The mouse on tabs, for real**: a double-click renamed one; the × of
+  the tab showing asked, Cancel kept it and Close closed it; a
+  right-click on a tab that was not showing brought that tab's menu, and
+  Move to New Pane Below moved it.
+- **Reconnecting, in tabs**: an SSH connection lost and a remote
+  desktop ended by its host, both behind another tab: two orange dots,
+  `--demo-reconnect`'s lines with the tab's menu, both back, the file
+  browser back in `/docs`; a real right-click in the remote desktop
+  that was over brought the tab's menu. A sign-out (`extended 12`) took
+  its tab.
+- **Sessions that end as meant**: two shells logged out by themselves
+  while "web" was typed into the filter: their tabs went, the filter
+  held "web". A local terminal in a window of its own, `exit` typed:
+  the window closed with it and no Windows Terminal process was left.
+- **Windows**: a tab made a window by the menu's way (a terminal, a
+  remote desktop with no resize asked of its host, a local terminal),
+  resized afterwards, its sidebar asked for (whole workspace), sent
+  back; a terminal opened from such a window went to the workspace; a
+  second workspace by the menu's way and a tab moved into it; one of
+  two windows closed (it asked `Close “…”?`, Cancel kept it), the last
+  one (`Quit Toolbox?`), and File ▸ Exit with two windows open (one
+  question for both, `Toolbox exiting`).
+- `update-rehearsal.ps1`: 17 checks.
+
+Not verified: see "New in 0.6.3 and not verified" (a real host, a
+hand, 200 % scaling, light mode).
+
+What this did on the owner's desktop: test windows of Toolbox came up
+and went some thirty times, in front each time; the real mouse was moved
+and pressed on them some twenty times (drags of tabs and of sidebar
+rows, clicks on tabs and into terminals, two right-clicks, one
+double-click), and keys were typed into them (the shortcuts named
+above, "moved twice", "exit", "ftp", "we" and "b"); windows of one
+session came up beside them a number of times, one of them further
+right on the screen, where a tab was let go; Windows Terminal was
+opened inside a test copy once and closed by `exit`; two pictures of the screen itself were taken, of the test
+window's rectangle, and deleted after a look (the security review has
+it). The clipboard was not written to: remote desktop panes that had
+the keyboard offered what it held to a test server that asks for
+nothing. No Toolbox of the owner's was running, and every test copy was
+closed through its own Exit or replaced by the next launch (none with a
+local terminal in it).
+
+**Before it, version 0.5.0** (2026-12-04): the Mac's 0.6.1 brought
 over (owner, quoted under Decisions): a session can be reconnected where
 it is, an end nobody meant keeps its pane, and a tab taken out of the
 row is a window of its sessions only. **Released: v0.5.0 (build 19)**,

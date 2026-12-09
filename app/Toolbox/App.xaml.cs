@@ -67,15 +67,18 @@ public partial class App : Application
         // Shells of local terminals that an earlier run left without a window when it was killed.
         Terminal.TerminalLedger.EndOrphans();
 
+        // The first workspace window. Others come and go with it (File > New
+        // Workspace, a tab dragged out); the app ends when the last of them
+        // closes, whichever that is.
         var window = new MainWindow();
-        MainWindow = window;
+        window.RestorePlacement();
         window.Show();
 
         // Providers with auto-refresh run at launch, then on their timers.
         await ProviderSync.Shared.SyncAllAsync(automatic: true);
         ProviderSync.Shared.ScheduleAutoRefresh();
         window.RunLaunchArguments();
-        Updates.Shared.Start(window);
+        Updates.Shared.Start();
     }
 
     /// <summary>This process only installs an update: it has no settings to save.</summary>
